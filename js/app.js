@@ -34,6 +34,202 @@ function showToast(message) {
   toastTimer = window.setTimeout(() => toastRegion.classList.remove("is-visible"), 3600);
 }
 
+export function bindModalScrollDismiss(dialog, dismiss) {
+  const protectedControlSelector = "input, select, textarea, [role='slider']";
+  let lastScrollY = window.scrollY;
+  let scrollDirection = 0;
+  let scrollDistance = 0;
+  let wheelDistance = 0;
+  let wheelDirection = 0;
+  let wheelResetTimer = 0;
+  let protectedInteractionUntil = 0;
+  let ignorePageScrollUntil = 0;
+  let lastPageScrollAt = 0;
+  let backdropDismissTimer = 0;
+  let dismissalPending = false;
+  let touchStart = null;
+
+  function isOutsideContent(x, y) {
+    const bounds = dialog.getBoundingClientRect();
+    return x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
+  }
+
+  function eventTargetsProtectedControl(event) {
+    return event.composedPath().some((target) =>
+      target instanceof Element &&
+      dialog.contains(target) &&
+      target.matches(protectedControlSelector)
+    );
+  }
+
+  function bodyBlocksScroll() {
+    return [document.body, document.documentElement].some((element) => {
+      const overflow = window.getComputedStyle(element).overflowY;
+      return overflow === "hidden" || overflow === "clip";
+    });
+  }
+
+  function noteModalInteraction(event) {
+    if (eventTargetsProtectedControl(event)) {
+      protectedInteractionUntil = Date.now() + 700;
+    }
+    ignorePageScrollUntil = Date.now() + 300;
+  }
+
+  function resetOnOpenChange() {
+    dismissalPending = false;
+    lastScrollY = window.scrollY;
+    scrollDirection = 0;
+    scrollDistance = 0;
+    wheelDistance = 0;
+    touchStart = null;
+    protectedInteractionUntil = 0;
+    ignorePageScrollUntil = 0;
+    lastPageScrollAt = 0;
+    window.clearTimeout(backdropDismissTimer);
+    backdropDismissTimer = 0;
+    if (dialog.open) window.clearTimeout(wheelResetTimer);
+  }
+
+  function dismissOnce() {
+    if (dismissalPending || !dialog.open) return;
+    dismissalPending = true;
+    window.clearTimeout(backdropDismissTimer);
+    dismiss();
+  }
+
+  function scheduleBackdropDismiss() {
+    if (bodyBlocksScroll()) {
+      dismissOnce();
+      return;
+    }
+    const observedScrollAt = lastPageScrollAt;
+    window.clearTimeout(backdropDismissTimer);
+    backdropDismissTimer = window.setTimeout(() => {
+      backdropDismissTimer = 0;
+      if (dialog.open && lastPageScrollAt === observedScrollAt) dismissOnce();
+    }, 180);
+  }
+
+  dialog.addEventListener("scroll", () => {
+    ignorePageScrollUntil = Date.now() + 300;
+  }, { passive: true });
+  dialog.addEventListener("focusin", (event) => {
+    if (eventTargetsProtectedControl(event)) {
+      protectedInteractionUntil = Date.now() + 700;
+    }
+  });
+  dialog.addEventListener("input", () => {
+    protectedInteractionUntil = Date.now() + 700;
+  }, { capture: true, passive: true });
+  dialog.addEventListener("change", () => {
+    protectedInteractionUntil = Date.now() + 700;
+  }, { capture: true, passive: true });
+
+  window.addEventListener("wheel", (event) => {
+    if (!dialog.open) return;
+    if (eventTargetsProtectedControl(event)) {
+      noteModalInteraction(event);
+      return;
+    }
+
+    if (!isOutsideContent(event.clientX, event.clientY)) {
+      noteModalInteraction(event);
+      return;
+    }
+
+    const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+      ? 16
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+        ? window.innerHeight
+        : 1;
+    const delta = event.deltaY * multiplier;
+    const direction = Math.sign(delta);
+    if (direction && direction !== wheelDirection) wheelDistance = 0;
+    wheelDirection = direction;
+    wheelDistance += delta;
+    window.clearTimeout(wheelResetTimer);
+    wheelResetTimer = window.setTimeout(() => {
+      wheelDistance = 0;
+      wheelDirection = 0;
+    }, 180);
+    if (Math.abs(wheelDistance) >= 50) scheduleBackdropDismiss();
+  }, { capture: true, passive: true });
+
+  window.addEventListener("touchstart", (event) => {
+    if (!dialog.open) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    if (eventTargetsProtectedControl(event)) {
+      noteModalInteraction(event);
+      touchStart = null;
+      return;
+    }
+    const outside = isOutsideContent(touch.clientX, touch.clientY);
+    if (!outside) noteModalInteraction(event);
+    touchStart = outside ? { x: touch.clientX, y: touch.clientY } : null;
+  }, { capture: true, passive: true });
+
+  window.addEventListener("touchmove", (event) => {
+    if (!dialog.open || !touchStart) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    if (!isOutsideContent(touch.clientX, touch.clientY)) {
+      touchStart = null;
+      noteModalInteraction(event);
+      return;
+    }
+    if (Math.abs(touch.clientY - touchStart.y) >= 50) {
+      touchStart = null;
+      scheduleBackdropDismiss();
+    }
+  }, { capture: true, passive: true });
+
+  window.addEventListener("touchend", () => {
+    touchStart = null;
+  }, { capture: true, passive: true });
+  window.addEventListener("touchcancel", () => {
+    touchStart = null;
+  }, { capture: true, passive: true });
+
+  window.addEventListener("scroll", () => {
+    const currentY = window.scrollY;
+    const delta = currentY - lastScrollY;
+    lastScrollY = currentY;
+    if (delta) {
+      lastPageScrollAt = Date.now();
+      window.clearTimeout(backdropDismissTimer);
+      backdropDismissTimer = 0;
+    }
+    if (!dialog.open) {
+      scrollDirection = 0;
+      scrollDistance = 0;
+      return;
+    }
+    if (
+      bodyBlocksScroll() ||
+      Date.now() < protectedInteractionUntil ||
+      Date.now() < ignorePageScrollUntil
+    ) {
+      scrollDirection = 0;
+      scrollDistance = 0;
+      return;
+    }
+
+    const direction = Math.sign(delta);
+    if (!direction) return;
+    if (direction !== scrollDirection) scrollDistance = 0;
+    scrollDirection = direction;
+    scrollDistance += delta;
+    if (Math.abs(scrollDistance) >= 60) dismissOnce();
+  }, { passive: true });
+
+  new MutationObserver(resetOnOpenChange).observe(dialog, {
+    attributes: true,
+    attributeFilter: ["open"]
+  });
+}
+
 function updateAttractTimer() {
   window.clearTimeout(attractTimer);
   attractTimer = 0;
@@ -72,6 +268,84 @@ function setCountdownOnly(enabled) {
 
 window.showToast = showToast;
 setStorageErrorHandler(showToast);
+
+const bottomChromeHiddenClass = "bottom-chrome-hidden";
+const bottomChromeHideThreshold = 60;
+let lastChromeScrollY = window.scrollY;
+let downwardScrollAnchor = lastChromeScrollY;
+let chromeScrollDirection = 0;
+let chromeScrollFrame = 0;
+
+function bottomChromeShouldStayVisible() {
+  return (
+    document.body.classList.contains("audio-only-mode") ||
+    document.body.classList.contains("party-mode") ||
+    document.body.classList.contains("countdown-only-mode") ||
+    document.querySelector("dialog[open]") !== null
+  );
+}
+
+function showBottomChrome() {
+  document.body.classList.remove(bottomChromeHiddenClass);
+  lastChromeScrollY = window.scrollY;
+  downwardScrollAnchor = lastChromeScrollY;
+  chromeScrollDirection = 0;
+}
+
+function updateBottomChromeOnScroll() {
+  chromeScrollFrame = 0;
+  const currentY = window.scrollY;
+  const difference = currentY - lastChromeScrollY;
+  const documentHeight = Math.max(
+    document.documentElement.scrollHeight,
+    document.body.scrollHeight
+  );
+  const nearTop = currentY <= 80;
+  const nearBottom = currentY + window.innerHeight >= documentHeight - 100;
+
+  if (bottomChromeShouldStayVisible() || nearTop || nearBottom) {
+    showBottomChrome();
+  } else if (difference < 0) {
+    showBottomChrome();
+  } else if (difference > 0) {
+    if (chromeScrollDirection !== 1) {
+      downwardScrollAnchor = lastChromeScrollY;
+      chromeScrollDirection = 1;
+    }
+    if (currentY - downwardScrollAnchor >= bottomChromeHideThreshold) {
+      document.body.classList.add(bottomChromeHiddenClass);
+    }
+  }
+
+  lastChromeScrollY = currentY;
+}
+
+window.addEventListener("scroll", () => {
+  if (chromeScrollFrame) return;
+  chromeScrollFrame = window.requestAnimationFrame(updateBottomChromeOnScroll);
+}, { passive: true });
+
+document.addEventListener("pointerdown", showBottomChrome, { passive: true });
+document.addEventListener("click", showBottomChrome, true);
+document.addEventListener("pointermove", (event) => {
+  if (
+    document.body.classList.contains(bottomChromeHiddenClass) &&
+    event.clientY >= window.innerHeight - 200
+  ) showBottomChrome();
+}, { passive: true });
+document.addEventListener("focusin", (event) => {
+  if (
+    event.target instanceof Element &&
+    (event.target.closest(".audio-dock, .main-nav") || bottomChromeShouldStayVisible())
+  ) showBottomChrome();
+});
+
+const bottomChromeModalObserver = new MutationObserver(() => {
+  if (document.querySelector("dialog[open]")) showBottomChrome();
+});
+for (const dialog of document.querySelectorAll("dialog")) {
+  bottomChromeModalObserver.observe(dialog, { attributes: true, attributeFilter: ["open"] });
+}
 
 function updateDocumentTitle() {
   const activeTab = tabs.find((tab) => tab.getAttribute("aria-selected") === "true")?.dataset.tab;
@@ -1260,17 +1534,33 @@ const wakeLockToggle = document.getElementById("wake-lock-toggle");
 const attractToggle = document.getElementById("attract-toggle");
 const settingsStatus = document.getElementById("settings-status");
 let settingsReturnFocus = null;
+let settingsCloseTimer = 0;
 guestModeToggle.checked = getGuestMode();
 settingsThemeSelect.value = appSettings.theme;
 wakeLockToggle.checked = appSettings.wakeLockEnabled;
 attractToggle.checked = appSettings.attractEnabled;
 partyAttractToggle.checked = appSettings.attractEnabled;
 
+function closeSettingsDialog() {
+  if (!settingsDialog.open || settingsCloseTimer) return;
+  settingsDialog.classList.add("is-closing");
+  settingsCloseTimer = window.setTimeout(() => {
+    settingsCloseTimer = 0;
+    settingsDialog.classList.remove("is-closing");
+    if (settingsDialog.open) settingsDialog.close();
+  }, reducedMotion ? 0 : 180);
+}
+
+bindModalScrollDismiss(settingsDialog, closeSettingsDialog);
+
 function openSettings(opener, showPrivacy = false) {
   if (typeof settingsDialog.showModal !== "function") {
     showToast("Este navegador no admite el panel de ajustes accesible.");
     return;
   }
+  window.clearTimeout(settingsCloseTimer);
+  settingsCloseTimer = 0;
+  settingsDialog.classList.remove("is-closing");
   settingsReturnFocus = opener;
   if (!settingsDialog.open) settingsDialog.showModal();
   if (showPrivacy) {
@@ -1289,8 +1579,11 @@ document.getElementById("open-settings").addEventListener("click", (event) => {
 document.getElementById("open-privacy").addEventListener("click", (event) => {
   openSettings(event.currentTarget, true);
 });
-document.getElementById("settings-close").addEventListener("click", () => settingsDialog.close());
+document.getElementById("settings-close").addEventListener("click", closeSettingsDialog);
 settingsDialog.addEventListener("close", () => {
+  window.clearTimeout(settingsCloseTimer);
+  settingsCloseTimer = 0;
+  settingsDialog.classList.remove("is-closing");
   if (settingsReturnFocus?.isConnected) settingsReturnFocus.focus();
   settingsReturnFocus = null;
 });

@@ -1,3 +1,4 @@
+import { bindModalScrollDismiss } from "./app.js";
 import {
   getLastArchiveVideo,
   getVideoQueue,
@@ -65,6 +66,7 @@ let searchController = null;
 let lastPlayerTrigger = null;
 let currentVideoDeepLink = "";
 let currentPage = 0;
+let videoCloseTimer = 0;
 
 function setSearchStatus(message, state = "") {
   videoSearchStatus.textContent = message;
@@ -468,6 +470,9 @@ function showVideo(url, title, trigger, deepLink = "") {
     return;
   }
   const safeTitle = typeof title === "string" ? title.trim().slice(0, 500) : "Reproductor de vídeo";
+  window.clearTimeout(videoCloseTimer);
+  videoCloseTimer = 0;
+  videoPlayerPanel.classList.remove("is-closing");
   videoIframe.src = safeUrl;
   videoIframe.title = safeTitle;
   videoPlayerTitle.textContent = safeTitle;
@@ -480,15 +485,23 @@ function showVideo(url, title, trigger, deepLink = "") {
 }
 
 function closeVideoPlayer() {
-  if (videoPlayerPanel.open) videoPlayerPanel.close();
+  if (!videoPlayerPanel.open || videoCloseTimer) return;
   videoIframe.src = "about:blank";
-  videoPlayerStatus.textContent = "";
   const trigger = lastPlayerTrigger;
   lastPlayerTrigger = null;
   currentVideoDeepLink = "";
   videoCopyLinkButton.disabled = true;
-  if (trigger?.isConnected) trigger.focus();
+  videoPlayerPanel.classList.add("is-closing");
+  videoCloseTimer = window.setTimeout(() => {
+    videoCloseTimer = 0;
+    videoPlayerPanel.classList.remove("is-closing");
+    if (videoPlayerPanel.open) videoPlayerPanel.close();
+    videoPlayerStatus.textContent = "";
+    if (trigger?.isConnected) trigger.focus();
+  }, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
 }
+
+bindModalScrollDismiss(videoPlayerPanel, closeVideoPlayer);
 
 function extractYoutubeId(value) {
   const input = typeof value === "string" ? value.trim().slice(0, 500) : "";
