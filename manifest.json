@@ -1,0 +1,19 @@
+{
+  "name": "DEL 27 — Bienvenida 2027",
+  "short_name": "DEL 27",
+  "description": "Una bienvenida interactiva al año 2027.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#070709",
+  "theme_color": "#ff6a00",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
