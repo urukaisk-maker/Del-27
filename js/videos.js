@@ -1,10 +1,12 @@
 import { bindModalScrollDismiss } from "./app.js";
 import {
   getLastArchiveVideo,
+  getVideoHistory,
   getVideoQueue,
   hasFavorite,
   listFavorites,
   recordVideoOpen,
+  recordVideoHistory,
   setLastArchiveVideo,
   setVideoQueue,
   subscribeStateChanges,
@@ -13,6 +15,13 @@ import {
 
 const ARCHIVE_ENDPOINT = "https://archive.org/advancedsearch.php";
 const ARCHIVE_ROWS_PER_PAGE = 30;
+const USE_LOCAL_VIDEO_ART = navigator.connection?.saveData === true;
+const VIDEO_YEAR_RANGES = {
+  "2022-2027": { label: "2022–2027", min: 2022, max: 2027 },
+  "2024-2027": { label: "2024–2027", min: 2024, max: 2027 },
+  "2020+": { label: "2020+", min: 2020, max: 2027 },
+  all: null
+};
 const VIDEO_CATEGORIES = {
   fireworks: {
     spanish: "\"fuegos artificiales\" OR pirotecnia",
@@ -41,6 +50,10 @@ const videoCategoryButtons = Array.from(document.querySelectorAll("[data-categor
 const videoFavoritesFilter = document.getElementById("video-favorites-filter");
 const videoLanguageFilter = document.getElementById("video-language-filter");
 const videoYearFilter = document.getElementById("video-year-filter");
+const videoExpandSearchButton = document.getElementById("video-expand-search");
+const archiveDirectForm = document.getElementById("archive-direct-form");
+const archiveDirectInput = document.getElementById("archive-direct-input");
+const archiveDirectStatus = document.getElementById("archive-direct-status");
 const videoSearchStatus = document.getElementById("video-search-status");
 const videoResults = document.getElementById("video-results");
 const loadMoreVideosButton = document.getElementById("load-more-videos");
@@ -59,6 +72,11 @@ const showVideoQueueButton = document.getElementById("show-video-queue");
 const playNextVideoButton = document.getElementById("play-next-video");
 const videoQueuePanel = document.getElementById("video-queue-panel");
 const videoQueueList = document.getElementById("video-queue-list");
+const resumeVideoQueueButton = document.getElementById("resume-video-queue");
+const clearVideoQueueButton = document.getElementById("clear-video-queue");
+const showVideoHistoryButton = document.getElementById("show-video-history");
+const videoHistoryPanel = document.getElementById("video-history-panel");
+const videoHistoryList = document.getElementById("video-history-list");
 const videoContinueRow = document.getElementById("video-continue-row");
 let selectedCategory = "fireworks";
 let videoFavoritesOnly = false;
@@ -73,6 +91,12 @@ function setSearchStatus(message, state = "") {
   videoSearchStatus.dataset.state = state;
 }
 
+function cleanExternalText(value, fallback, limit) {
+  return typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, limit) || fallback
+    : fallback;
+}
+
 function getSafeSearchTerms(value) {
   return value
     .normalize("NFC")
@@ -82,16 +106,15 @@ function getSafeSearchTerms(value) {
     .filter(Boolean);
 }
 
-function readVideoYear() {
-  const value = videoYearFilter.value.trim();
-  if (!value) return "";
-  if (!/^\d{4}$/.test(value) || Number(value) < 1888 || Number(value) > 2100) {
-    throw new Error("Indica un año entre 1888 y 2100, o deja el campo vacío.");
+function readVideoYearRange() {
+  const value = videoYearFilter.value;
+  if (!Object.prototype.hasOwnProperty.call(VIDEO_YEAR_RANGES, value)) {
+    throw new Error("Selecciona un rango de años válido.");
   }
-  return value;
+  return VIDEO_YEAR_RANGES[value];
 }
 
-function buildArchiveQuery(preferSpanish, page, year) {
+function buildArchiveQuery(preferSpanish, page, yearRange) {
   const category = VIDEO_CATEGORIES[selectedCategory] || VIDEO_CATEGORIES.fireworks;
   const categoryQuery = preferSpanish ? category.spanish : category.all;
   const terms = getSafeSearchTerms(videoSearchInput.value.slice(0, 120));
@@ -101,12 +124,15 @@ function buildArchiveQuery(preferSpanish, page, year) {
   const languageQuery = preferSpanish
     ? " AND (language:spa OR language:Spanish OR language:español)"
     : "";
-  const yearQuery = year ? ` AND year:${year}` : "";
+  const yearQuery = yearRange
+    ? ` AND (year:[${yearRange.min} TO ${yearRange.max}] OR publicdate:[${yearRange.min}-01-01T00:00:00Z TO ${yearRange.max}-12-31T23:59:59Z])`
+    : "";
   const params = new URLSearchParams();
   params.set("q", `mediatype:movies${languageQuery} AND (${categoryQuery})${yearQuery}${textQuery}`);
-  for (const field of ["identifier", "title", "year", "mediatype", "language"]) {
+  for (const field of ["identifier", "title", "year", "publicdate", "downloads", "description", "creator", "mediatype", "language"]) {
     params.append("fl[]", field);
   }
+  params.append("sort[]", yearRange ? "publicdate desc" : "downloads desc");
   params.set("rows", String(ARCHIVE_ROWS_PER_PAGE));
   params.set("page", String(page));
   params.set("output", "json");
@@ -149,16 +175,32 @@ function getArchiveLanguage(value) {
   return Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : "";
 }
 
-function matchesVideoFilters(video, year) {
+function getVideoYear(video) {
+  for (const value of [video?.year, video?.publicdate]) {
+    const match = getArchiveYear(value).match(/(?:^|\D)(\d{4})(?=\D|$)/);
+    if (match) return Number(match[1]);
+  }
+  return 0;
+}
+
+function isLikelyOldMaterial(title) {
+  return /\b(?:19[2-9]\d|newsreel|silent\s+film|vintage)\b/i.test(title);
+}
+
+function matchesVideoFilters(video, yearRange) {
   if (!video || typeof video !== "object") return false;
-  if (year && getArchiveYear(video.year) !== year) return false;
+  if (yearRange) {
+    const year = getVideoYear(video);
+    if (!year || year < yearRange.min || year > yearRange.max) return false;
+    if (isLikelyOldMaterial(typeof video.title === "string" ? video.title : "")) return false;
+  }
   if (videoLanguageFilter.value === "spanish") {
     return /(?:^|[\s,;])(?:spanish|español|spa|es)(?=$|[\s,;])/i.test(getArchiveLanguage(video.language));
   }
   return true;
 }
 
-function renderVideoResults(documents, append = false, year = "") {
+function renderVideoResults(documents, append = false, yearRange = null) {
   if (!append) videoResults.replaceChildren();
   const alreadyShown = new Set(
     Array.from(videoResults.querySelectorAll("[data-identifier]"), (item) => item.dataset.identifier)
@@ -169,7 +211,7 @@ function renderVideoResults(documents, append = false, year = "") {
       typeof archiveItem !== "object" ||
       archiveItem.mediatype !== "movies" ||
       !validArchiveIdentifier(archiveItem.identifier) ||
-      !matchesVideoFilters(archiveItem, year) ||
+      !matchesVideoFilters(archiveItem, yearRange) ||
       alreadyShown.has(archiveItem.identifier)
     ) return false;
     alreadyShown.add(archiveItem.identifier);
@@ -187,9 +229,9 @@ function renderVideoResults(documents, append = false, year = "") {
 
     const thumbnail = document.createElement("div");
     thumbnail.className = "video-thumbnail";
+    thumbnail.classList.add("is-loading");
     thumbnail.setAttribute("aria-hidden", "true");
     const image = document.createElement("img");
-    image.src = getArchiveThumbnailUrl(archiveItem.identifier);
     image.alt = "";
     image.loading = "lazy";
     image.decoding = "async";
@@ -197,33 +239,35 @@ function renderVideoResults(documents, append = false, year = "") {
     placeholder.className = "video-thumbnail-placeholder";
     placeholder.textContent = "▶";
     placeholder.hidden = true;
+    image.addEventListener("load", () => thumbnail.classList.remove("is-loading"));
     image.addEventListener("error", () => {
       if (image.dataset.fallback !== "true") {
         image.dataset.fallback = "true";
         image.src = "./assets/video-fallback.png";
         return;
       }
+      thumbnail.classList.remove("is-loading");
       image.hidden = true;
       placeholder.hidden = false;
     });
+    image.src = USE_LOCAL_VIDEO_ART
+      ? "./assets/radio-cover.png"
+      : getArchiveThumbnailUrl(archiveItem.identifier);
     thumbnail.append(image, placeholder);
     button.append(thumbnail);
 
     const title = document.createElement("span");
     title.className = "video-result-title";
-    title.textContent = typeof archiveItem.title === "string" && archiveItem.title.trim()
-      ? archiveItem.title.slice(0, 500)
-      : archiveItem.identifier;
+    title.textContent = cleanExternalText(archiveItem.title, archiveItem.identifier, 500);
     button.setAttribute("aria-label", `Reproducir ${title.textContent}`);
     button.append(title);
 
-    const archiveYear = getArchiveYear(archiveItem.year);
-    if (archiveYear) {
-      const yearLabel = document.createElement("span");
-      yearLabel.className = "video-result-year";
-      yearLabel.textContent = archiveYear;
-      button.append(yearLabel);
-    }
+    const archiveYearNumber = getVideoYear(archiveItem);
+    const archiveYear = archiveYearNumber ? String(archiveYearNumber) : "";
+    const yearLabel = document.createElement("span");
+    yearLabel.className = "video-result-year";
+    yearLabel.textContent = archiveYear || "Sin año";
+    button.append(yearLabel);
 
     button.addEventListener("click", () => {
       const embedUrl = getArchiveEmbedUrl(archiveItem.identifier);
@@ -296,7 +340,9 @@ function renderVideoQueue() {
   showVideoQueueButton.textContent = `Ver cola (${queue.length})`;
   showVideoQueueButton.setAttribute("aria-expanded", String(!videoQueuePanel.hidden));
   playNextVideoButton.disabled = queue.length === 0;
-  videoContinueRow.hidden = !getLastArchiveVideo() && queue.length === 0;
+  resumeVideoQueueButton.disabled = queue.length === 0;
+  clearVideoQueueButton.disabled = queue.length === 0;
+  videoContinueRow.hidden = !getLastArchiveVideo() && queue.length === 0 && getVideoHistory().length === 0;
   for (const video of queue) {
     const item = document.createElement("li");
     item.className = "video-queue-item";
@@ -306,7 +352,7 @@ function renderVideoQueue() {
     openButton.className = "button video-action";
     openButton.type = "button";
     openButton.textContent = "Reproducir";
-    openButton.addEventListener("click", () => openArchiveVideo(video.identifier, video.title, openButton));
+    openButton.addEventListener("click", () => openArchiveVideo(video.identifier, video.title, resumeVideoQueueButton));
     const removeButton = document.createElement("button");
     removeButton.className = "button video-action";
     removeButton.type = "button";
@@ -321,6 +367,34 @@ function renderVideoQueue() {
   }
 }
 
+function renderVideoHistory() {
+  const history = getVideoHistory();
+  videoHistoryList.replaceChildren();
+  showVideoHistoryButton.textContent = `Historial reciente (${history.length})`;
+  showVideoHistoryButton.disabled = history.length === 0;
+  showVideoHistoryButton.setAttribute("aria-expanded", String(!videoHistoryPanel.hidden));
+  videoContinueRow.hidden = !getLastArchiveVideo() && getVideoQueue().length === 0 && history.length === 0;
+
+  for (const video of history) {
+    const item = document.createElement("li");
+    item.className = "video-history-item";
+    const summary = document.createElement("span");
+    const provider = video.provider === "archive" ? "Internet Archive" : "YouTube";
+    const year = video.year ? ` · ${video.year}` : "";
+    summary.textContent = `${video.title} · ${provider}${year}`;
+    const openButton = document.createElement("button");
+    openButton.className = "button video-action";
+    openButton.type = "button";
+    openButton.textContent = "Abrir";
+    openButton.addEventListener("click", () => {
+      if (video.provider === "archive") openArchiveVideo(video.id, video.title, showVideoHistoryButton);
+      else openYoutubeVideo(video.id, video.title, showVideoHistoryButton);
+    });
+    item.append(summary, openButton);
+    videoHistoryList.append(item);
+  }
+}
+
 function updateVideoFavoriteButton(button, identifier) {
   const favorite = hasFavorite("videos", identifier);
   button.dataset.favoriteId = identifier;
@@ -330,8 +404,8 @@ function updateVideoFavoriteButton(button, identifier) {
   button.setAttribute("aria-label", favorite ? "Quitar vídeo de favoritos" : "Añadir vídeo a favoritos");
 }
 
-async function fetchArchiveResults(preferSpanish, page, year, signal) {
-  const response = await fetch(buildArchiveQuery(preferSpanish, page, year), {
+async function fetchArchiveResults(preferSpanish, page, yearRange, signal) {
+  const response = await fetch(buildArchiveQuery(preferSpanish, page, yearRange), {
     headers: { Accept: "application/json" },
     signal
   });
@@ -348,20 +422,36 @@ async function fetchArchiveResults(preferSpanish, page, year, signal) {
   };
 }
 
-function renderFavoriteVideos(year) {
+function setYearExpansion() {
+  const selectedRange = videoYearFilter.value;
+  const nextRange = selectedRange === "2020+" ? "all" : selectedRange === "all" ? "" : "2020+";
+  videoExpandSearchButton.hidden = !nextRange;
+  if (!nextRange) return "";
+  videoExpandSearchButton.textContent = nextRange === "all"
+    ? "Ver todos los años"
+    : "Ampliar búsqueda (2020+)";
+  return nextRange === "all" ? "todos los años" : "2020–2027";
+}
+
+function renderFavoriteVideos(yearRange) {
   const normalizedQuery = videoSearchInput.value.trim().toLocaleLowerCase("es");
   const favorites = listFavorites("videos").filter((video) =>
     (!normalizedQuery ||
       `${video.title || ""} ${video.identifier || ""}`.toLocaleLowerCase("es").includes(normalizedQuery)) &&
     validArchiveIdentifier(video.identifier) &&
-    matchesVideoFilters(video, year)
+    matchesVideoFilters(video, yearRange)
   );
-  const count = renderVideoResults(favorites, false, year);
+  const count = renderVideoResults(favorites, false, yearRange);
   currentPage = 0;
   loadMoreVideosButton.hidden = true;
   loadMoreVideosButton.disabled = false;
+  const expansion = count ? "" : setYearExpansion();
   setSearchStatus(
-    count ? `${count} vídeos favoritos.` : "Aún no tienes vídeos favoritos para estos filtros.",
+    count
+      ? `${count} vídeos favoritos.`
+      : expansion
+        ? `Sin favoritos para estos filtros. Puedes ampliar explícitamente la búsqueda a ${expansion}.`
+        : "Aún no tienes vídeos favoritos para estos filtros.",
     count ? "" : "empty"
   );
 }
@@ -370,9 +460,9 @@ async function searchArchive({ append = false } = {}) {
   if (searchController) searchController.abort();
   searchController = new AbortController();
   const { signal } = searchController;
-  let year;
+  let yearRange;
   try {
-    year = readVideoYear();
+    yearRange = readVideoYearRange();
   } catch (error) {
     setSearchStatus(error.message, "error");
     videoResults.setAttribute("aria-busy", "false");
@@ -387,12 +477,13 @@ async function searchArchive({ append = false } = {}) {
     currentPage = 0;
     loadMoreVideosButton.hidden = true;
     loadMoreVideosButton.disabled = false;
+    videoExpandSearchButton.hidden = true;
   } else {
     loadMoreVideosButton.disabled = true;
   }
 
   if (videoFavoritesOnly) {
-    renderFavoriteVideos(year);
+    renderFavoriteVideos(yearRange);
     videoResults.setAttribute("aria-busy", "false");
     return;
   }
@@ -403,19 +494,28 @@ async function searchArchive({ append = false } = {}) {
 
   try {
     const preferSpanish = videoLanguageFilter.value === "spanish";
-    const result = await fetchArchiveResults(preferSpanish, page, year, signal);
+    const result = await fetchArchiveResults(preferSpanish, page, yearRange, signal);
     if (signal.aborted) return;
-    const added = renderVideoResults(result.documents, append, year);
+    const added = renderVideoResults(result.documents, append, yearRange);
     currentPage = page;
     const totalShown = videoResults.childElementCount;
     const hasMore = page * ARCHIVE_ROWS_PER_PAGE < result.total && result.documents.length > 0;
     loadMoreVideosButton.hidden = !hasMore;
-    setSearchStatus(
-      totalShown
-        ? `${totalShown} vídeos mostrados${hasMore ? "." : "; no hay más resultados."}`
-        : "Sin resultados para esta búsqueda.",
-      totalShown ? "" : "empty"
-    );
+    if (totalShown) {
+      videoExpandSearchButton.hidden = true;
+      setSearchStatus(
+        `${totalShown} vídeos mostrados${hasMore ? "." : "; no hay más resultados."}`,
+        ""
+      );
+    } else {
+      const expansion = append ? "" : setYearExpansion();
+      setSearchStatus(
+        expansion
+          ? `Sin resultados para esta búsqueda. Puedes ampliar explícitamente el rango a ${expansion}; no se han mezclado vídeos antiguos.`
+          : "Sin resultados para esta búsqueda.",
+        "empty"
+      );
+    }
     if (append && added === 0 && hasMore) {
       setSearchStatus("Esta página no añadió vídeos nuevos. Puedes cargar la siguiente.", "empty");
     }
@@ -469,7 +569,7 @@ function showVideo(url, title, trigger, deepLink = "") {
     window.showToast("No se pudo validar el enlace del reproductor.");
     return;
   }
-  const safeTitle = typeof title === "string" ? title.trim().slice(0, 500) : "Reproductor de vídeo";
+  const safeTitle = cleanExternalText(title, "Reproductor de vídeo", 500);
   window.clearTimeout(videoCloseTimer);
   videoCloseTimer = 0;
   videoPlayerPanel.classList.remove("is-closing");
@@ -552,6 +652,12 @@ function openArchiveVideo(identifier, title = identifier, trigger = null) {
     };
   setLastArchiveVideo(savedVideo);
   recordVideoOpen();
+  recordVideoHistory({
+    provider: "archive",
+    id: identifier,
+    title: typeof title === "string" ? title : identifier,
+    year: savedVideo.year
+  });
   renderVideoQueue();
   showVideo(embedUrl, title, trigger, getArchiveDeepLink(identifier));
   return true;
@@ -560,6 +666,7 @@ function openArchiveVideo(identifier, title = identifier, trigger = null) {
 function openYoutubeVideo(videoId, title = "Vídeo de YouTube", trigger = null) {
   if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return false;
   recordVideoOpen();
+  recordVideoHistory({ provider: "youtube", id: videoId, title, year: "" });
   showVideo(
     `https://www.youtube-nocookie.com/embed/${videoId}?hl=es`,
     title,
@@ -594,9 +701,10 @@ function openDeepVideo(value) {
 }
 
 function extractArchiveIdentifier(value) {
+  const input = typeof value === "string" ? value.trim().slice(0, 500) : "";
   let url;
   try {
-    url = new URL(value);
+    url = new URL(/^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`);
   } catch {
     return null;
   }
@@ -663,6 +771,29 @@ videoSearchForm.addEventListener("submit", (event) => {
   void searchArchive();
 });
 
+archiveDirectForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = archiveDirectInput.value.trim().slice(0, 500);
+  const identifier = validArchiveIdentifier(input) ? input : extractArchiveIdentifier(input);
+  if (!identifier) {
+    archiveDirectStatus.textContent = "Pega un identificador o un enlace válido de archive.org/details/…";
+    archiveDirectStatus.dataset.state = "error";
+    return;
+  }
+  if (!openArchiveVideo(identifier, identifier, archiveDirectInput)) {
+    archiveDirectStatus.textContent = "No se pudo abrir el vídeo de Internet Archive.";
+    archiveDirectStatus.dataset.state = "error";
+    return;
+  }
+  archiveDirectStatus.textContent = "Vídeo abierto en el reproductor.";
+  archiveDirectStatus.dataset.state = "";
+});
+
+videoExpandSearchButton.addEventListener("click", () => {
+  videoYearFilter.value = videoYearFilter.value === "2020+" ? "all" : "2020+";
+  void searchArchive();
+});
+
 for (const button of videoCategoryButtons) {
   button.addEventListener("click", () => {
     videoFavoritesOnly = false;
@@ -690,11 +821,26 @@ showVideoQueueButton.addEventListener("click", () => {
   showVideoQueueButton.setAttribute("aria-expanded", String(!videoQueuePanel.hidden));
 });
 playNextVideoButton.addEventListener("click", () => {
+  playNextQueuedVideo(playNextVideoButton);
+});
+
+function playNextQueuedVideo(trigger) {
   const [video, ...remaining] = getVideoQueue();
   if (!video) return;
-  setVideoQueue(remaining);
+  if (!setVideoQueue(remaining)) return;
   renderVideoQueue();
-  openArchiveVideo(video.identifier, video.title, playNextVideoButton);
+  openArchiveVideo(video.identifier, video.title, trigger);
+}
+
+resumeVideoQueueButton.addEventListener("click", () => playNextQueuedVideo(resumeVideoQueueButton));
+clearVideoQueueButton.addEventListener("click", () => {
+  if (!setVideoQueue([])) return;
+  renderVideoQueue();
+  window.showToast("Se vació la cola de vídeos.");
+});
+showVideoHistoryButton.addEventListener("click", () => {
+  videoHistoryPanel.hidden = !videoHistoryPanel.hidden;
+  showVideoHistoryButton.setAttribute("aria-expanded", String(!videoHistoryPanel.hidden));
 });
 
 videoFavoritesFilter.addEventListener("click", () => {
@@ -738,24 +884,29 @@ youtubeForm.addEventListener("submit", (event) => {
   }
   youtubeStatus.textContent = "Abriendo vídeo de YouTube…";
   youtubeStatus.dataset.state = "";
-    openYoutubeVideo(videoId, "Vídeo de YouTube", youtubeInput);
+  openYoutubeVideo(videoId, "Vídeo de YouTube", youtubeInput);
 });
 
-  subscribeStateChanges((change) => {
-    if (change.type === "video-queue" || change.type === "last-archive-video") {
-      renderVideoQueue();
-      return;
-    }
-    if (!change.remote) return;
-    if (change.type === "favorites") {
-      if (videoFavoritesOnly) void searchArchive();
-      else {
-        for (const button of videoResults.querySelectorAll(".video-favorite-toggle")) {
-          updateVideoFavoriteButton(button, button.dataset.favoriteId);
-        }
+subscribeStateChanges((change) => {
+  if (change.type === "video-queue" || change.type === "last-archive-video") {
+    renderVideoQueue();
+    return;
+  }
+  if (change.type === "video-history") {
+    renderVideoHistory();
+    return;
+  }
+  if (!change.remote) return;
+  if (change.type === "favorites") {
+    if (videoFavoritesOnly) void searchArchive();
+    else {
+      for (const button of videoResults.querySelectorAll(".video-favorite-toggle")) {
+        updateVideoFavoriteButton(button, button.dataset.favoriteId);
       }
     }
-  });
+  }
+});
 
 renderVideoQueue();
+renderVideoHistory();
 void searchArchive();

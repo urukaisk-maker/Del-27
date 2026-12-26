@@ -1,37 +1,62 @@
 import {
+  createWish,
   exportUserData,
   getCelebrated2027,
   getGuestMode,
   getLocalStats,
+  getMilestones,
   getSettings,
   getWishes,
   importUserData,
+  reactToWish,
+  removeWish,
   resetLocalStats,
   setCelebrated2027,
   setGuestMode,
+  setMilestones,
   setSettings,
+  setWishCompleted,
   setStorageErrorHandler,
-  subscribeStateChanges
+  subscribeStateChanges,
+  toggleWishFavorite
 } from "./state.js";
 
 const tabs = Array.from(document.querySelectorAll("[role='tab']"));
 const panels = Array.from(document.querySelectorAll("[data-panel]"));
 const status = document.getElementById("app-status");
+const modeStatus = document.getElementById("mode-status");
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 let reducedMotion = motionPreference.matches;
 const toastRegion = document.getElementById("toast-region");
 let toastTimer = 0;
 let countdownTitle = "00d 00:00:00";
 let countdownFinished = false;
+let lastAppBadgeDays = -1;
 let currentRadioTitle = "";
 let radioIsPlaying = false;
 let appSettings = getSettings();
+let waitingRoomTimer = 0;
+let waitingRoomQuoteIndex = 0;
 
 function showToast(message) {
   toastRegion.textContent = message;
   toastRegion.classList.add("is-visible");
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => toastRegion.classList.remove("is-visible"), 3600);
+}
+
+function updateModeStatus() {
+  const messages = [];
+  if (getGuestMode()) messages.push("Modo invitado activo");
+  if (wakeLockSentinel && !wakeLockSentinel.released) messages.push("Pantalla encendida");
+  modeStatus.textContent = messages.join(" · ");
+  modeStatus.hidden = messages.length === 0;
+}
+
+function announceRadioDuck() {
+  window.dispatchEvent(new CustomEvent("del27:radio-duck", {
+    detail: { factor: 0.3, duration: 2000 }
+  }));
 }
 
 export function bindModalScrollDismiss(dialog, dismiss) {
@@ -239,7 +264,7 @@ function updateAttractTimer() {
   }
   attractTimer = window.setTimeout(() => {
     document.body.classList.add("attract-mode");
-    if (!reducedMotion && !ambientFireworksTimer) {
+    if (!reducedMotion && !appSettings.reduceStimuli && !ambientFireworksTimer) {
       ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
     }
   }, 120000);
@@ -264,6 +289,38 @@ function setCountdownOnly(enabled) {
   if (enabled) countdownOnlyExit.focus();
   else countdownOnlyToggle.focus();
   if (enabled && !partyMode) void startPartyMode();
+}
+
+const waitingRoomQuotes = [
+  "Que la calma también encuentre su sitio en el año que empieza.",
+  "Una nueva vuelta al sol trae espacio para volver a intentarlo.",
+  "Lo mejor de la noche es compartir el momento.",
+  "Que 2027 llegue con salud, compañía y buenos comienzos."
+];
+const waitingRoomQuote = document.getElementById("waiting-room-quote");
+const waitingRoomToggle = document.getElementById("waiting-room-toggle");
+
+function rotateWaitingRoomQuote() {
+  waitingRoomQuoteIndex = (waitingRoomQuoteIndex + 1) % waitingRoomQuotes.length;
+  waitingRoomQuote.textContent = waitingRoomQuotes[waitingRoomQuoteIndex];
+}
+
+function setWaitingRoomMode(enabled) {
+  window.clearInterval(waitingRoomTimer);
+  waitingRoomTimer = 0;
+  if (enabled) {
+    if (partyMode) void stopPartyMode();
+    activateTab(tabs[0], false, false);
+    waitingRoomQuoteIndex = 0;
+    waitingRoomQuote.textContent = waitingRoomQuotes[waitingRoomQuoteIndex];
+    waitingRoomQuote.hidden = false;
+    document.body.classList.add("waiting-room-mode");
+    waitingRoomTimer = window.setInterval(rotateWaitingRoomQuote, 30000);
+    return;
+  }
+  document.body.classList.remove("waiting-room-mode");
+  waitingRoomQuote.hidden = true;
+  waitingRoomToggle.focus();
 }
 
 window.showToast = showToast;
@@ -365,14 +422,39 @@ function updateDocumentTitle() {
 }
 
 function applyTheme(theme) {
-  const acceptedThemes = new Set(["naranja-clasico", "neon-lava", "dorado-27"]);
+  const acceptedThemes = new Set(["naranja-clasico", "neon-lava", "dorado-27", "nochevieja-casa"]);
   if (!acceptedThemes.has(theme)) return;
   document.documentElement.dataset.theme = theme;
   const themeSelect = document.getElementById("settings-theme-select");
   if (themeSelect) themeSelect.value = theme;
 }
 
+function syncTraditionSettings(settings) {
+  const values = {
+    "countdown-city": settings.countdownTimezone,
+    "celebration-name": settings.celebrationName,
+    "celebration-signature-setting": settings.celebrationSignature,
+    "celebration-languages-toggle": settings.rotateCelebrationLanguages,
+    "firework-style-select": settings.fireworkStyle,
+    "countdown-words-toggle": settings.finalCountdownWords,
+    "reduce-stimuli-toggle": settings.reduceStimuli,
+    "equalizer-style-select": settings.equalizerStyle,
+    "countdown-speech-toggle": settings.countdownSpeechEnabled
+  };
+  for (const [id, value] of Object.entries(values)) {
+    const control = document.getElementById(id);
+    if (!control) continue;
+    if (control.type === "checkbox") control.checked = value;
+    else control.value = value;
+  }
+  document.documentElement.classList.toggle("reduce-stimuli", settings.reduceStimuli);
+  document.documentElement.dataset.equalizerStyle = settings.equalizerStyle;
+  const speechButton = document.getElementById("countdown-speech");
+  if (speechButton) speechButton.disabled = !settings.countdownSpeechEnabled || !("speechSynthesis" in window);
+}
+
 applyTheme(appSettings.theme);
+syncTraditionSettings(appSettings);
 
 function updateLocalStatsUI() {
   const stats = getLocalStats();
@@ -390,8 +472,15 @@ function updateLocalStatsUI() {
 
 subscribeStateChanges((change) => {
   if (change.type === "settings") {
+    const previousTimezone = appSettings.countdownTimezone;
     appSettings = change.value;
     applyTheme(appSettings.theme);
+    syncTraditionSettings(appSettings);
+    updateModeStatus();
+    applyReduceStimuli(appSettings.reduceStimuli);
+    if (previousTimezone !== appSettings.countdownTimezone && activeCountdownTarget?.id === "new-year") {
+      selectCountdownTarget(getPrimaryCountdownTarget());
+    }
     const wakeLockToggle = document.getElementById("wake-lock-toggle");
     const attractToggle = document.getElementById("attract-toggle");
     const partyAttractToggle = document.getElementById("party-attract-toggle");
@@ -407,8 +496,38 @@ subscribeStateChanges((change) => {
   } else if (change.type === "guest-mode") {
     const toggle = document.getElementById("guest-mode-toggle");
     if (toggle) toggle.checked = change.value;
+    updateModeStatus();
+    if (!change.value) {
+      appSettings = getSettings();
+      applyTheme(appSettings.theme);
+      syncTraditionSettings(appSettings);
+      document.getElementById("settings-theme-select").value = appSettings.theme;
+      document.getElementById("wake-lock-toggle").checked = appSettings.wakeLockEnabled;
+      document.getElementById("attract-toggle").checked = appSettings.attractEnabled;
+      document.getElementById("party-attract-toggle").checked = appSettings.attractEnabled;
+      chimesEnabled = false;
+      for (const oscillator of activeChimes) oscillator.stop();
+      activeChimes.clear();
+      chimeToggle.setAttribute("aria-pressed", "false");
+      chimeToggle.setAttribute("aria-label", "Activar campanadas");
+      chimeToggle.textContent = "Activar campanadas";
+      if (appSettings.wakeLockEnabled || partyMode) void acquireWakeLock();
+      else void releaseWakeLock();
+      if (partyMode) updateAttractTimer();
+      customMilestones = getMilestones();
+      renderCustomMilestones(customMilestones);
+      if (activeCountdownTarget?.id !== "new-year" &&
+          !customMilestones.some((milestone) => milestone.id === activeCountdownTarget?.id)) {
+        selectCountdownTarget(getPrimaryCountdownTarget());
+      }
+      updateLocalStatsUI();
+      renderWishes();
+    }
   } else if (change.type === "stats" || change.type === "wishes") {
     updateLocalStatsUI();
+    if (change.type === "wishes") renderWishes();
+  } else if (change.type === "milestones") {
+    renderCustomMilestones(change.value);
   }
 });
 updateLocalStatsUI();
@@ -513,8 +632,11 @@ const countdownElements = {
 const countdownCaption = document.getElementById("countdown-caption");
 const countdownLive = document.getElementById("countdown-live");
 const celebrationMessage = document.getElementById("celebration-message");
+const celebrationSignature = document.getElementById("celebration-signature");
 const finalCountdown = document.getElementById("final-countdown");
-const targetDate = new Date(2027, 0, 1, 0, 0, 0, 0);
+const countdownCitySelect = document.getElementById("countdown-city");
+const milestoneStatus = document.getElementById("milestone-status");
+const milestoneList = document.getElementById("milestone-custom-list");
 const chimeToggle = document.getElementById("chime-toggle");
 const activeChimes = new Set();
 let audioContext = null;
@@ -528,8 +650,102 @@ let simulationInterval = 0;
 let simulationRemaining = 10;
 let celebrationTimer = 0;
 let lastFinalBellSecond = -1;
+let celebrationLanguageTimer = 0;
+let activeCountdownTarget = null;
+let countdownTargetReached = false;
+let customMilestones = getMilestones();
 
 let celebrated = getCelebrated2027();
+
+function localTimeEpoch(year, month, day, hour, minute, timeZone) {
+  const expectedAsUtc = Date.UTC(year, month - 1, day, hour, minute);
+  if (timeZone === "UTC") return expectedAsUtc;
+  const formatter = new Intl.DateTimeFormat("en", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  });
+  let guess = expectedAsUtc;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const parts = Object.fromEntries(formatter.formatToParts(new Date(guess))
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]));
+    const observedAsUtc = Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day),
+      Number(parts.hour),
+      Number(parts.minute),
+      Number(parts.second)
+    );
+    const correction = expectedAsUtc - observedAsUtc;
+    guess += correction;
+    if (!correction) break;
+  }
+  return guess;
+}
+
+function getPrimaryCountdownTarget() {
+  const timezone = appSettings.countdownTimezone;
+  const cityName = countdownCitySelect.selectedOptions[0]?.textContent || "Madrid";
+  return {
+    id: "new-year",
+    name: `Año Nuevo 2027 · ${cityName}`,
+    epoch: localTimeEpoch(2027, 1, 1, 0, 0, timezone),
+    timeZone: timezone
+  };
+}
+
+function getQuickCountdownTarget(id) {
+  const now = new Date();
+  if (id === "christmas-eve") {
+    let year = now.getFullYear();
+    let epoch = localTimeEpoch(year, 12, 24, 0, 0, "Europe/Madrid");
+    if (epoch <= now.getTime()) {
+      year += 1;
+      epoch = localTimeEpoch(year, 12, 24, 0, 0, "Europe/Madrid");
+    }
+    return { id, name: `Nochebuena ${year}`, epoch, timeZone: "Europe/Madrid" };
+  }
+  if (id === "tokyo-new-year") {
+    return {
+      id,
+      name: "Fin de año en Tokio",
+      epoch: localTimeEpoch(2027, 1, 1, 0, 0, "Asia/Tokyo"),
+      timeZone: "Asia/Tokyo"
+    };
+  }
+  if (id === "lunar-new-year") {
+    return {
+      id,
+      name: "Año Nuevo Chino 2027",
+      epoch: localTimeEpoch(2027, 2, 6, 0, 0, "Asia/Shanghai"),
+      timeZone: "Asia/Shanghai"
+    };
+  }
+  return null;
+}
+
+function selectCountdownTarget(target) {
+  if (!target || !Number.isFinite(target.epoch)) return;
+  activeCountdownTarget = target;
+  countdownTargetReached = false;
+  countdownFinished = false;
+  lastAnnouncedMinute = "";
+  for (const button of document.querySelectorAll("[data-countdown-target]")) {
+    const selected = button.dataset.countdownTarget === target.id;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  }
+  document.body.classList.remove("final-seconds");
+  lastFinalBellSecond = -1;
+  updateCountdown();
+}
 
 function updateCountdownValue(element, value) {
   const currentDigits = Array.from(element.children);
@@ -559,7 +775,42 @@ function announceCountdown(days, hours, minutes) {
   if (days) parts.push(`${days} ${days === 1 ? "día" : "días"}`);
   if (hours) parts.push(`${hours} ${hours === 1 ? "hora" : "horas"}`);
   parts.push(`${minutes} ${minutes === 1 ? "minuto" : "minutos"}`);
-  countdownLive.textContent = `Faltan ${parts.join(", ")} para el 1 de enero de 2027.`;
+  countdownLive.textContent = `Faltan ${parts.join(", ")} para ${activeCountdownTarget.name}.`;
+}
+
+const celebrationGreetings = [
+  "¡Feliz 2027",
+  "Happy 2027",
+  "Bonne année 2027",
+  "Feliz Ano Novo 2027",
+  "Felice 2027"
+];
+
+function updateCountdownBadge(days) {
+  if (
+    typeof navigator.setAppBadge !== "function" ||
+    tabs.find((tab) => tab.getAttribute("aria-selected") === "true")?.dataset.tab !== "inicio" ||
+    days === lastAppBadgeDays
+  ) return;
+  lastAppBadgeDays = days;
+  try {
+    const result = navigator.setAppBadge(Math.max(0, days));
+    if (result && typeof result.catch === "function") {
+      result.catch(() => { lastAppBadgeDays = -1; });
+    }
+  } catch {
+    lastAppBadgeDays = -1;
+  }
+}
+
+function updateCelebrationCopy(simulated, greetingIndex = 0) {
+  const name = appSettings.celebrationName;
+  const prefix = simulated ? "Simulación: " : "";
+  celebrationMessage.textContent = `${prefix}${celebrationGreetings[greetingIndex]}${name ? `, ${name}` : ""}! Que este nuevo año te regale alegría, ilusión y momentos inolvidables.`;
+  celebrationSignature.textContent = appSettings.celebrationSignature
+    ? `Enviado por ${appSettings.celebrationSignature}`
+    : "";
+  celebrationSignature.hidden = !appSettings.celebrationSignature;
 }
 
 function celebrateArrival(simulated = false) {
@@ -572,9 +823,7 @@ function celebrateArrival(simulated = false) {
   document.body.classList.remove("new-year-celebration");
   void document.body.offsetWidth;
   document.body.classList.add("new-year-celebration");
-  celebrationMessage.textContent = simulated
-    ? "Simulación: ¡Feliz 2027! Que este nuevo año te regale alegría, ilusión y momentos inolvidables."
-    : "¡Feliz 2027! Que este nuevo año te regale alegría, ilusión y momentos inolvidables.";
+  updateCelebrationCopy(simulated);
   celebrationMessage.hidden = false;
   if (!reducedMotion) navigator.vibrate?.([120, 60, 120, 60, 260]);
   launchFireworks(reducedMotion ? 1 : 6);
@@ -582,17 +831,31 @@ function celebrateArrival(simulated = false) {
   if (chimesEnabled) playChimeSequence();
 
   window.clearTimeout(celebrationTimer);
+  window.clearInterval(celebrationLanguageTimer);
+  if (appSettings.rotateCelebrationLanguages) {
+    let greetingIndex = 0;
+    celebrationLanguageTimer = window.setInterval(() => {
+      greetingIndex = (greetingIndex + 1) % celebrationGreetings.length;
+      updateCelebrationCopy(simulated, greetingIndex);
+    }, 1800);
+  }
   celebrationTimer = window.setTimeout(() => {
     document.body.classList.remove("new-year-celebration");
-    if (simulated) celebrationMessage.hidden = true;
+    window.clearInterval(celebrationLanguageTimer);
+    celebrationLanguageTimer = 0;
+    if (simulated) {
+      celebrationMessage.hidden = true;
+      celebrationSignature.hidden = true;
+    }
   }, 7200);
 }
 
 function updateCountdown() {
   if (simulationActive) return;
-  const remaining = targetDate.getTime() - Date.now();
+  const remaining = activeCountdownTarget.epoch - Date.now();
   if (remaining <= 0) {
-    countdownFinished = true;
+    updateCountdownBadge(0);
+    countdownFinished = activeCountdownTarget.id === "new-year";
     countdownTitle = "00d 00:00:00";
     updateDocumentTitle();
     updateCountdownValue(countdownElements.days, "000");
@@ -601,16 +864,27 @@ function updateCountdown() {
     updateCountdownValue(countdownElements.seconds, "00");
     finalCountdown.hidden = true;
     document.body.classList.remove("final-seconds");
-    countdownCaption.textContent = "¡FELIZ 2027!";
-    if (lastAnnouncedMinute !== "celebrated") {
-      lastAnnouncedMinute = "celebrated";
-      countdownLive.textContent = "¡Feliz 2027! Ha llegado el nuevo año.";
+    countdownCaption.textContent = countdownFinished
+      ? "¡FELIZ 2027!"
+      : `${activeCountdownTarget.name.toUpperCase()} · HITO ALCANZADO`;
+    if (!countdownTargetReached) {
+      countdownTargetReached = true;
+      lastAnnouncedMinute = `reached:${activeCountdownTarget.id}`;
+      countdownLive.textContent = `${activeCountdownTarget.name} ha llegado.`;
+      if (countdownFinished) {
+        if (!celebrated) celebrateArrival();
+        else {
+          updateCelebrationCopy(false);
+          celebrationMessage.hidden = false;
+        }
+      }
     }
-    celebrateArrival();
+    updateDocumentTitle();
     return;
   }
+  countdownTargetReached = false;
   countdownFinished = false;
-  countdownCaption.textContent = "PARA EL PRIMER AMANECER";
+  countdownCaption.textContent = `PARA ${activeCountdownTarget.name.toUpperCase()}`;
   const totalSeconds = Math.floor(remaining / 1000);
   if (totalSeconds <= 10) {
     finalCountdown.hidden = false;
@@ -626,6 +900,7 @@ function updateCountdown() {
     lastFinalBellSecond = -1;
   }
   const days = Math.floor(totalSeconds / 86400);
+  updateCountdownBadge(days);
   const hours = Math.floor((totalSeconds % 86400) / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   countdownTitle = `${String(days).padStart(2, "0")}d ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
@@ -642,8 +917,102 @@ function updateCountdown() {
   countdownInitialized = true;
 }
 
+function makeLocalId(prefix) {
+  return typeof globalThis.crypto?.randomUUID === "function"
+    ? globalThis.crypto.randomUUID()
+    : `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function formatMilestoneDate(isoDate) {
+  return new Intl.DateTimeFormat("es", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  }).format(new Date(isoDate));
+}
+
+function renderCustomMilestones(milestones = customMilestones) {
+  customMilestones = milestones;
+  milestoneList.replaceChildren();
+  for (const milestone of customMilestones) {
+    const item = document.createElement("li");
+    item.className = "milestone-custom-item";
+    const select = document.createElement("button");
+    select.className = "milestone-button";
+    select.type = "button";
+    select.textContent = `${milestone.name} · ${formatMilestoneDate(milestone.target)}`;
+    select.addEventListener("click", () => {
+      selectCountdownTarget({
+        id: milestone.id,
+        name: milestone.name,
+        epoch: Date.parse(milestone.target),
+        timeZone: "UTC"
+      });
+    });
+    const remove = document.createElement("button");
+    remove.className = "wish-item-action";
+    remove.type = "button";
+    remove.textContent = "Eliminar";
+    remove.setAttribute("aria-label", `Eliminar hito ${milestone.name}`);
+    remove.addEventListener("click", () => {
+      const next = customMilestones.filter((itemToKeep) => itemToKeep.id !== milestone.id);
+      if (!setMilestones(next)) {
+        milestoneStatus.textContent = "No se pudo eliminar el hito.";
+        return;
+      }
+      if (activeCountdownTarget.id === milestone.id) selectCountdownTarget(getPrimaryCountdownTarget());
+      milestoneStatus.textContent = "Hito eliminado.";
+    });
+    item.append(select, remove);
+    milestoneList.append(item);
+  }
+}
+
+for (const button of document.querySelectorAll("[data-countdown-target]")) {
+  button.addEventListener("click", () => {
+    const target = button.dataset.countdownTarget === "new-year"
+      ? getPrimaryCountdownTarget()
+      : getQuickCountdownTarget(button.dataset.countdownTarget);
+    selectCountdownTarget(target);
+  });
+}
+
+countdownCitySelect.addEventListener("change", () => {
+  if (!setSettings({ ...appSettings, countdownTimezone: countdownCitySelect.value })) {
+    syncTraditionSettings(appSettings);
+    milestoneStatus.textContent = "No se pudo guardar la ciudad seleccionada.";
+  }
+});
+
+document.getElementById("milestone-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = document.getElementById("milestone-name").value.trim();
+  const dateValue = document.getElementById("milestone-date").value;
+  const epoch = new Date(dateValue).getTime();
+  if (!name || name.length > 60 || !Number.isFinite(epoch)) {
+    milestoneStatus.textContent = "Escribe un nombre y una fecha válidos.";
+    return;
+  }
+  if (customMilestones.length >= 20) {
+    milestoneStatus.textContent = "Puedes guardar hasta 20 hitos personales.";
+    return;
+  }
+  const milestone = {
+    id: makeLocalId("milestone"),
+    name,
+    target: new Date(epoch).toISOString()
+  };
+  if (!setMilestones([...customMilestones, milestone])) {
+    milestoneStatus.textContent = "No se pudo guardar el hito en este dispositivo.";
+    return;
+  }
+  event.currentTarget.reset();
+  milestoneStatus.textContent = "Hito guardado y sincronizado con las otras pestañas.";
+  selectCountdownTarget({ id: milestone.id, name, epoch, timeZone: "UTC" });
+});
+
 function playChimeSequence() {
   if (!chimesEnabled || !audioContext || audioContext.state !== "running") return;
+  announceRadioDuck();
   const frequencies = [523.25, 659.25, 783.99, 1046.5];
   const startTime = audioContext.currentTime + 0.02;
   for (const [index, frequency] of frequencies.entries()) {
@@ -662,22 +1031,23 @@ function playChimeSequence() {
     oscillator.start(noteStart);
     oscillator.stop(noteStart + 0.74);
   }
+}
 
-  function playCountdownBell(second) {
-    if (!chimesEnabled || !audioContext || audioContext.state !== "running") return;
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    const start = audioContext.currentTime + 0.01;
-    oscillator.type = "sine";
-    oscillator.frequency.setValueAtTime(880 + (10 - second) * 38, start);
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.08, start + 0.025);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
-    oscillator.connect(gain);
-    gain.connect(audioContext.destination);
-    oscillator.start(start);
-    oscillator.stop(start + 0.44);
-  }
+function playCountdownBell(second) {
+  if (!chimesEnabled || !audioContext || audioContext.state !== "running") return;
+  announceRadioDuck();
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const start = audioContext.currentTime + 0.01;
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(880 + (10 - second) * 38, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.08, start + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+  oscillator.start(start);
+  oscillator.stop(start + 0.44);
 }
 
 function setChimesEnabled(enabled) {
@@ -726,7 +1096,13 @@ const clockFormatters = Array.from(document.querySelectorAll(".clock-time"), (cl
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23"
-  })
+  }),
+  yearFormatter: new Intl.DateTimeFormat("en", {
+    timeZone: clock.dataset.timezone,
+    year: "numeric"
+  }),
+  city: clock.closest(".clock-card").querySelector(".clock-city").textContent,
+  notice: clock.closest(".clock-card").querySelector(".clock-new-year")
 }));
 
 function updateClocks() {
@@ -734,6 +1110,13 @@ function updateClocks() {
   for (const clock of clockFormatters) {
     clock.element.dateTime = now.toISOString();
     clock.element.textContent = clock.formatter.format(now);
+    const hasReached2027 = Number(clock.yearFormatter.format(now)) >= 2027;
+    if (hasReached2027 && clock.notice.hidden) {
+      clock.notice.textContent = `¡Ya es 2027 en ${clock.city}!`;
+      clock.notice.hidden = false;
+    } else if (!hasReached2027) {
+      clock.notice.hidden = true;
+    }
   }
 }
 
@@ -752,7 +1135,7 @@ function resizeCanvas() {
   canvas.style.width = `${width}px`;
   canvas.style.height = `${window.innerHeight}px`;
   if (context) context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  if (!reducedMotion && ambientLights.length === 0) {
+  if (!reducedMotion && !appSettings.reduceStimuli && ambientLights.length === 0) {
     ambientLights = Array.from({ length: 28 }, () => ({
       x: Math.random(),
       y: Math.random(),
@@ -762,17 +1145,56 @@ function resizeCanvas() {
   }
 }
 
+function applyReduceStimuli(enabled) {
+  if (enabled) {
+    stopAmbientFireworks();
+    particles = [];
+    ambientLights = [];
+    if (animationFrame) cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+    lastFrame = 0;
+    context?.clearRect(0, 0, canvas.clientWidth, window.innerHeight);
+  } else if (partyMode && !reducedMotion && !ambientFireworksTimer) {
+    ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
+    animationFrame = requestAnimationFrame(animateFireworks);
+  }
+}
+
 function launchFireworks(burstCount = 1) {
-  if (!context) return;
-  const palette = {
+  if (!context || appSettings.reduceStimuli) return;
+  const themePalette = {
     "naranja-clasico": ["#ff6a00", "#ff9a2f", "#ffd166", "#fff0b3"],
     "neon-lava": ["#ff4500", "#ff6a00", "#ff9d00", "#ffe0a3"],
-    "dorado-27": ["#f5b301", "#ff7a00", "#ffbe5c", "#fff0b3"]
+    "dorado-27": ["#f5b301", "#ff7a00", "#ffbe5c", "#fff0b3"],
+    "nochevieja-casa": ["#d88944", "#f4c184", "#ffd89d", "#fff1d6"]
   };
-  const colors = palette[appSettings.theme] || palette["naranja-clasico"];
+  const stylePalette = {
+    clasico: themePalette[appSettings.theme] || themePalette["naranja-clasico"],
+    dorado: ["#f5b301", "#ffbe5c", "#ffe7a3", "#fff9dc"],
+    neon: ["#ff3cf7", "#ff4500", "#ff9d00", "#f7ff00"],
+    estrellas: ["#fff9dc", "#ffbe5c", "#ff9a2f", "#fff"]
+  };
+  const colors = stylePalette[appSettings.fireworkStyle] || stylePalette.clasico;
   const viewportWidth = canvas.clientWidth;
   const safeBurstCount = Math.min(burstCount, reducedMotion ? 1 : 6);
   for (let burst = 0; burst < safeBurstCount; burst += 1) {
+    if (appSettings.fireworkStyle === "estrellas") {
+      const count = reducedMotion ? 6 : 42;
+      for (let index = 0; index < count; index += 1) {
+        particles.push({
+          type: "star",
+          x: Math.random() * viewportWidth,
+          y: -Math.random() * window.innerHeight * 0.2,
+          vx: (Math.random() - 0.5) * (reducedMotion ? 0.15 : 0.7),
+          vy: 0.5 + Math.random() * (reducedMotion ? 0.3 : 1.8),
+          life: 1,
+          decay: reducedMotion ? 0.12 : 0.005 + Math.random() * 0.004,
+          size: 1.2 + Math.random() * 2.6,
+          color: colors[Math.floor(Math.random() * colors.length)]
+        });
+      }
+      continue;
+    }
     const centerX = viewportWidth * (0.15 + Math.random() * 0.7);
     const centerY = window.innerHeight * (0.12 + Math.random() * 0.5);
     const count = reducedMotion ? 6 : 44;
@@ -797,7 +1219,7 @@ function launchFireworks(burstCount = 1) {
 }
 
 function launchConfetti(count = reducedMotion ? 8 : 100) {
-  if (!context) return;
+  if (!context || appSettings.reduceStimuli) return;
   const safeCount = Math.min(count, reducedMotion ? 8 : 120);
   const palette = {
     "naranja-clasico": ["#ff6a00", "#ff9a2f", "#ffd166", "#fff0b3"],
@@ -836,7 +1258,7 @@ function animateFireworks(timestamp) {
   for (const particle of particles) {
     particle.x += particle.vx * elapsed;
     particle.y += particle.vy * elapsed;
-    particle.vy += (particle.type === "confetti" ? 0.035 : 0.025) * elapsed;
+    particle.vy += particle.type === "confetti" ? 0.035 * elapsed : particle.type === "star" ? 0.002 * elapsed : 0.025 * elapsed;
     particle.life -= particle.decay * elapsed;
     context.globalAlpha = Math.max(particle.life, 0);
     context.fillStyle = particle.color;
@@ -847,17 +1269,25 @@ function animateFireworks(timestamp) {
       context.rotate(particle.rotation);
       context.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 1.8);
       context.restore();
+    } else if (particle.type === "star") {
+      context.save();
+      context.translate(particle.x, particle.y);
+      context.rotate(timestamp / 900 + particle.x);
+      context.fillRect(-particle.size / 2, -particle.size / 2, particle.size, particle.size * 2.8);
+      context.fillRect(-particle.size * 1.4, -particle.size / 2, particle.size * 2.8, particle.size);
+      context.restore();
     } else {
       context.beginPath();
       context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
       context.fill();
     }
   }
-  if (partyMode && !reducedMotion) {
+  if (partyMode && !reducedMotion && !appSettings.reduceStimuli) {
     const ambienceColors = {
       "naranja-clasico": "255, 106, 0",
       "neon-lava": "255, 69, 0",
-      "dorado-27": "245, 179, 1"
+      "dorado-27": "245, 179, 1",
+      "nochevieja-casa": "216, 137, 68"
     };
     const color = ambienceColors[appSettings.theme] || ambienceColors["naranja-clasico"];
     for (const light of ambientLights) {
@@ -869,7 +1299,7 @@ function animateFireworks(timestamp) {
     }
   }
   context.globalAlpha = 1;
-  if (particles.length || (partyMode && !reducedMotion)) {
+  if (particles.length || (partyMode && !reducedMotion && !appSettings.reduceStimuli)) {
     animationFrame = requestAnimationFrame(animateFireworks);
   } else {
     animationFrame = 0;
@@ -890,7 +1320,7 @@ motionPreference.addEventListener?.("change", (event) => {
     animationFrame = 0;
     lastFrame = 0;
     context?.clearRect(0, 0, canvas.clientWidth, window.innerHeight);
-  } else if (partyMode && !ambientFireworksTimer) {
+  } else if (partyMode && !appSettings.reduceStimuli && !ambientFireworksTimer) {
     resizeCanvas();
     ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
     animationFrame = requestAnimationFrame(animateFireworks);
@@ -900,7 +1330,7 @@ motionPreference.addEventListener?.("change", (event) => {
 document.getElementById("launch-fireworks").addEventListener("click", () => launchFireworks());
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
-updateCountdown();
+selectCountdownTarget(getPrimaryCountdownTarget());
 updateClocks();
 window.setInterval(updateCountdown, 1000);
 window.setInterval(updateClocks, 1000);
@@ -1045,13 +1475,15 @@ async function loadAnniversaries() {
       if (anniversaryEvents.length >= 10) break;
       if (!event || typeof event !== "object") continue;
       if (typeof event.text !== "string" || !event.text.trim()) continue;
+      const eventText = event.text.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 1200);
+      if (!eventText) continue;
       const url = getWikipediaArticleUrl(event);
       if (!url) continue;
       anniversaryEvents.push({
         year: typeof event.year === "number" && Number.isFinite(event.year)
           ? String(event.year)
           : "",
-        text: event.text.trim().slice(0, 1200),
+        text: eventText,
         url
       });
     }
@@ -1113,8 +1545,12 @@ async function acquireWakeLock() {
       return;
     }
     wakeLockSentinel = sentinel;
+    updateModeStatus();
     sentinel.addEventListener("release", () => {
-      if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+      if (wakeLockSentinel === sentinel) {
+        wakeLockSentinel = null;
+        updateModeStatus();
+      }
     });
   } catch {
     if (!wakeLockFallbackShown) {
@@ -1129,6 +1565,7 @@ async function acquireWakeLock() {
 async function releaseWakeLock() {
   const sentinel = wakeLockSentinel;
   wakeLockSentinel = null;
+  updateModeStatus();
   if (!sentinel || sentinel.released) return;
   try {
     await sentinel.release();
@@ -1136,6 +1573,8 @@ async function releaseWakeLock() {
     showToast("No se pudo liberar el bloqueo de pantalla.");
   }
 }
+
+updateModeStatus();
 
 function stopAmbientFireworks() {
   window.clearInterval(ambientFireworksTimer);
@@ -1188,10 +1627,10 @@ async function startPartyMode({ requestFullscreen = true, updateHash = true } = 
   tvModeButton.textContent = requestFullscreen ? "Salir del Modo Fiesta" : "Activar pantalla completa";
   activateTab(tabs[0], false, false);
   if (updateHash) setHashRoute("tv");
-  if (!reducedMotion && !ambientFireworksTimer) {
+  if (!reducedMotion && !appSettings.reduceStimuli && !ambientFireworksTimer) {
     ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
   }
-  if (!reducedMotion && !animationFrame) animationFrame = requestAnimationFrame(animateFireworks);
+  if (!reducedMotion && !appSettings.reduceStimuli && !animationFrame) animationFrame = requestAnimationFrame(animateFireworks);
   updateAttractTimer();
 
   if (requestFullscreen) await enterPartyFullscreen();
@@ -1243,6 +1682,313 @@ function simulateArrival() {
   }, 1000);
   if (!reducedMotion) navigator.vibrate?.([120, 60, 120, 60, 260]);
 }
+
+function bindDialogFocusTrap(dialog) {
+  dialog.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(dialog.querySelectorAll(
+      "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)"
+    )).filter((element) => !element.hidden && element.tabIndex >= 0);
+    if (!focusable.length) {
+      event.preventDefault();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+}
+
+const dialogCloseTimers = new WeakMap();
+
+function openAnimatedDialog(dialog) {
+  const pendingClose = dialogCloseTimers.get(dialog);
+  if (pendingClose) window.clearTimeout(pendingClose);
+  dialogCloseTimers.delete(dialog);
+  dialog.classList.remove("is-closing");
+  if (!dialog.open && typeof dialog.showModal === "function") dialog.showModal();
+}
+
+function closeAnimatedDialog(dialog) {
+  if (!dialog.open || dialogCloseTimers.has(dialog)) return;
+  dialog.classList.add("is-closing");
+  const timer = window.setTimeout(() => {
+    dialogCloseTimers.delete(dialog);
+    dialog.classList.remove("is-closing");
+    if (dialog.open) dialog.close();
+  }, reducedMotion ? 0 : 180);
+  dialogCloseTimers.set(dialog, timer);
+}
+
+const preuvasDialog = document.getElementById("preuvas-dialog");
+const preuvasOutput = document.getElementById("preuvas-count");
+const preuvasWords = document.getElementById("preuvas-words");
+const preuvasStatus = document.getElementById("preuvas-status");
+let preuvasReturnFocus = null;
+let preuvasInterval = 0;
+
+function spokenNumber(number) {
+  return ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"][number] || "";
+}
+
+function closePreuvas() {
+  window.clearInterval(preuvasInterval);
+  preuvasInterval = 0;
+  closeAnimatedDialog(preuvasDialog);
+}
+
+bindModalScrollDismiss(preuvasDialog, closePreuvas);
+bindDialogFocusTrap(preuvasDialog);
+document.getElementById("open-preuvas").addEventListener("click", (event) => {
+  preuvasReturnFocus = event.currentTarget;
+  preuvasOutput.textContent = "10";
+  preuvasWords.hidden = !appSettings.finalCountdownWords;
+  preuvasWords.textContent = appSettings.finalCountdownWords ? spokenNumber(10) : "";
+  preuvasStatus.textContent = "Pulsa «Empezar» cuando quieras.";
+  openAnimatedDialog(preuvasDialog);
+  document.getElementById("preuvas-start").focus();
+});
+document.getElementById("preuvas-close").addEventListener("click", closePreuvas);
+document.getElementById("preuvas-stop").addEventListener("click", () => {
+  window.clearInterval(preuvasInterval);
+  preuvasInterval = 0;
+  preuvasStatus.textContent = "Cuenta final detenida. No se ha registrado ninguna celebración.";
+});
+preuvasDialog.addEventListener("close", () => {
+  window.clearInterval(preuvasInterval);
+  preuvasInterval = 0;
+  if (preuvasReturnFocus?.isConnected) preuvasReturnFocus.focus();
+  preuvasReturnFocus = null;
+});
+document.getElementById("preuvas-start").addEventListener("click", () => {
+  window.clearInterval(preuvasInterval);
+  let number = 10;
+  preuvasWords.hidden = !appSettings.finalCountdownWords;
+  preuvasOutput.textContent = String(number);
+  preuvasWords.textContent = appSettings.finalCountdownWords ? spokenNumber(number) : "";
+  preuvasStatus.textContent = "Sigue la cuenta final del 10 al 1.";
+  if (chimesEnabled) playCountdownBell(number);
+  preuvasInterval = window.setInterval(() => {
+    if (number <= 1) {
+      window.clearInterval(preuvasInterval);
+      preuvasInterval = 0;
+      preuvasStatus.textContent = "¡Preuvas listas! La celebración de 2027 sigue sin marcarse.";
+      return;
+    }
+    number -= 1;
+    preuvasOutput.textContent = String(number);
+    preuvasWords.textContent = appSettings.finalCountdownWords ? spokenNumber(number) : "";
+    if (chimesEnabled) playCountdownBell(number);
+  }, 1000);
+});
+
+const grapesDialog = document.getElementById("grapes-dialog");
+const grapeButtons = Array.from(document.querySelectorAll(".grape-button"));
+const grapesStatus = document.getElementById("grapes-status");
+const grapesLuck = document.getElementById("grapes-luck");
+const luckMessages = [
+  "Que 2027 te traiga salud, calma y motivos para celebrar.",
+  "Que cada comienzo te acerque a algo bueno.",
+  "Un año nuevo, doce oportunidades para florecer.",
+  "Que no falten la ilusión, la compañía y las buenas noticias.",
+  "Que tus proyectos encuentren tiempo, ánimo y camino."
+];
+let grapesReturnFocus = null;
+let grapeGameTimer = 0;
+let grapeGameRunning = false;
+let grapeBeatIndex = 0;
+let currentGrapeIndex = -1;
+let grapeGameSound = false;
+let grapeGameAudioContext = null;
+const grapeOscillators = new Set();
+
+function resetGrapeGame() {
+  window.clearTimeout(grapeGameTimer);
+  grapeGameTimer = 0;
+  for (const oscillator of grapeOscillators) oscillator.stop();
+  grapeOscillators.clear();
+  grapeGameRunning = false;
+  grapeBeatIndex = 0;
+  currentGrapeIndex = -1;
+  grapeButtons.forEach((button) => {
+    button.disabled = false;
+    button.classList.remove("is-current", "is-eaten");
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-current", "false");
+  });
+  grapesLuck.hidden = true;
+  grapesLuck.textContent = "";
+  grapesStatus.textContent = "Cuando estés listo, empieza el juego.";
+}
+
+function playGrapeBell(frequency, length = 0.4) {
+  if (!grapeGameSound || !grapeGameAudioContext || grapeGameAudioContext.state !== "running") return;
+  announceRadioDuck();
+  const oscillator = grapeGameAudioContext.createOscillator();
+  const gain = grapeGameAudioContext.createGain();
+  const start = grapeGameAudioContext.currentTime + 0.01;
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(frequency, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(0.09, start + 0.025);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+  oscillator.connect(gain);
+  gain.connect(grapeGameAudioContext.destination);
+  oscillator.onended = () => grapeOscillators.delete(oscillator);
+  grapeOscillators.add(oscillator);
+  oscillator.start(start);
+  oscillator.stop(start + length + 0.02);
+}
+
+function finishGrapeGame() {
+  grapeGameRunning = false;
+  currentGrapeIndex = -1;
+  grapeButtons.forEach((button) => {
+    button.classList.remove("is-current");
+    button.setAttribute("aria-current", "false");
+  });
+  const eaten = grapeButtons.filter((button) => button.classList.contains("is-eaten")).length;
+  if (eaten === 12) {
+    grapesStatus.textContent = "¡Has completado las doce uvas!";
+    grapesLuck.textContent = luckMessages[Math.floor(Math.random() * luckMessages.length)];
+    grapesLuck.hidden = false;
+    launchConfetti(reducedMotion ? 8 : 100);
+    if (!reducedMotion) navigator.vibrate?.([80, 50, 130]);
+  } else {
+    grapesStatus.textContent = `Te han faltado ${12 - eaten} uvas. Puedes volver a intentarlo.`;
+  }
+}
+
+function runGrapeBeat() {
+  if (!grapeGameRunning) return;
+  grapeGameTimer = 0;
+  const usePuertaDelSol = document.getElementById("grapes-puerta-sol").checked;
+  const quarters = usePuertaDelSol ? 4 : 0;
+  const totalBeats = quarters + 12;
+  if (grapeBeatIndex >= totalBeats) {
+    finishGrapeGame();
+    return;
+  }
+  if (grapeBeatIndex < quarters) {
+    grapesStatus.textContent = `Cuartos previos: ${grapeBeatIndex + 1} de 4.`;
+    playGrapeBell(420 + grapeBeatIndex * 25, 0.25);
+  } else {
+    currentGrapeIndex = grapeBeatIndex - quarters;
+    grapeButtons.forEach((button, index) => {
+      const current = index === currentGrapeIndex && !button.classList.contains("is-eaten");
+      button.classList.toggle("is-current", current);
+      button.setAttribute("aria-current", current ? "step" : "false");
+    });
+    grapesStatus.textContent = `Campanada ${currentGrapeIndex + 1} de 12: pulsa la uva ${currentGrapeIndex + 1}.`;
+    playGrapeBell(880 + currentGrapeIndex * 20, 0.45);
+  }
+  grapeBeatIndex += 1;
+  grapeGameTimer = window.setTimeout(runGrapeBeat, reducedMotion ? 1000 : 850);
+}
+
+async function startGrapeGame() {
+  resetGrapeGame();
+  grapeGameSound = document.getElementById("grapes-sound").checked;
+  if (grapeGameSound) {
+    if (!window.AudioContext) {
+      grapeGameSound = false;
+      showToast("Este navegador no admite campanadas sintetizadas; el juego seguirá sin sonido.");
+    } else {
+      try {
+        grapeGameAudioContext ||= new window.AudioContext();
+        await grapeGameAudioContext.resume();
+        if (grapeGameAudioContext.state !== "running") throw new Error("No se pudo activar el audio.");
+      } catch {
+        grapeGameSound = false;
+        showToast("No se pudieron activar las campanadas. El juego seguirá sin sonido.");
+      }
+    }
+  }
+  if (!grapesDialog.open) return;
+  grapeGameRunning = true;
+  grapesStatus.textContent = document.getElementById("grapes-puerta-sol").checked
+    ? "Empiezan los cuatro cuartos previos."
+    : "Empiezan las doce campanadas.";
+  runGrapeBeat();
+}
+
+function closeGrapesDialog() {
+  resetGrapeGame();
+  closeAnimatedDialog(grapesDialog);
+}
+
+bindModalScrollDismiss(grapesDialog, closeGrapesDialog);
+bindDialogFocusTrap(grapesDialog);
+document.getElementById("open-grapes-game").addEventListener("click", (event) => {
+  grapesReturnFocus = event.currentTarget;
+  resetGrapeGame();
+  openAnimatedDialog(grapesDialog);
+  document.getElementById("grapes-start").focus();
+});
+document.getElementById("grapes-close").addEventListener("click", closeGrapesDialog);
+document.getElementById("grapes-reset").addEventListener("click", resetGrapeGame);
+grapesDialog.addEventListener("close", () => {
+  resetGrapeGame();
+  if (grapesReturnFocus?.isConnected) grapesReturnFocus.focus();
+  grapesReturnFocus = null;
+});
+document.getElementById("grapes-start").addEventListener("click", () => void startGrapeGame());
+grapeButtons.forEach((button, index) => {
+  button.addEventListener("click", () => {
+    if (!grapeGameRunning) {
+      grapesStatus.textContent = "Pulsa «Empezar las doce uvas» antes de comerlas al ritmo.";
+      return;
+    }
+    if (index !== currentGrapeIndex || button.classList.contains("is-eaten")) {
+      grapesStatus.textContent = `Sigue la campanada ${Math.max(currentGrapeIndex + 1, 1)} y pulsa la uva correspondiente.`;
+      return;
+    }
+    button.classList.add("is-eaten");
+    button.setAttribute("aria-pressed", "true");
+    button.setAttribute("aria-current", "false");
+    button.classList.remove("is-current");
+  });
+});
+
+document.getElementById("chin-chin").addEventListener("click", async () => {
+  if (!window.AudioContext) {
+    showToast("Este navegador no admite el brindis sintetizado.");
+    return;
+  }
+  try {
+    audioContext ||= new window.AudioContext();
+    await audioContext.resume();
+    if (audioContext.state !== "running") throw new Error("No se pudo activar el audio.");
+    announceRadioDuck();
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    const startTime = audioContext.currentTime + 0.02;
+    for (const [index, frequency] of notes.entries()) {
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const start = startTime + index * 0.12;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(frequency, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.11, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.5);
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.onended = () => activeChimes.delete(oscillator);
+      activeChimes.add(oscillator);
+      oscillator.start(start);
+      oscillator.stop(start + 0.52);
+    }
+    showToast("¡Chin-chin! Brindemos por 2027.");
+  } catch {
+    showToast("No se pudo reproducir el brindis sintetizado.");
+  }
+});
 
 function getHashRoute() {
   if (!window.location.hash.startsWith("#/")) return null;
@@ -1302,6 +2048,9 @@ tvModeButton.addEventListener("click", () => {
   else if (partyMode) void enterPartyFullscreen();
   else void startPartyMode();
 });
+waitingRoomToggle.addEventListener("click", () => {
+  setWaitingRoomMode(true);
+});
 simulateArrivalButton.addEventListener("click", simulateArrival);
 
 if (new URLSearchParams(window.location.search).get("fiesta") === "1") {
@@ -1360,12 +2109,21 @@ document.addEventListener("keydown", (event) => {
     } else if (videoDialog.open) {
       event.preventDefault();
       document.getElementById("video-close").click();
+    } else if (grapesDialog.open) {
+      event.preventDefault();
+      document.getElementById("grapes-close").click();
+    } else if (preuvasDialog.open) {
+      event.preventDefault();
+      document.getElementById("preuvas-close").click();
     } else if (document.body.classList.contains("countdown-only-mode")) {
       event.preventDefault();
       setCountdownOnly(false);
     } else if (document.body.classList.contains("audio-only-mode")) {
       event.preventDefault();
       audioOnlyExit.click();
+    } else if (document.body.classList.contains("waiting-room-mode")) {
+      event.preventDefault();
+      setWaitingRoomMode(false);
     } else if (partyMode) {
       event.preventDefault();
       void stopPartyMode();
@@ -1373,7 +2131,7 @@ document.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (videoDialog.open || settingsDialog.open) return;
+  if (videoDialog.open || settingsDialog.open || grapesDialog.open || preuvasDialog.open) return;
   if (typing) return;
   leaveAttractMode();
 
@@ -1532,6 +2290,9 @@ const guestModeToggle = document.getElementById("guest-mode-toggle");
 const settingsThemeSelect = document.getElementById("settings-theme-select");
 const wakeLockToggle = document.getElementById("wake-lock-toggle");
 const attractToggle = document.getElementById("attract-toggle");
+const reduceStimuliToggle = document.getElementById("reduce-stimuli-toggle");
+const equalizerStyleSelect = document.getElementById("equalizer-style-select");
+const countdownSpeechToggle = document.getElementById("countdown-speech-toggle");
 const settingsStatus = document.getElementById("settings-status");
 let settingsReturnFocus = null;
 let settingsCloseTimer = 0;
@@ -1637,6 +2398,68 @@ settingsThemeSelect.addEventListener("change", () => {
   appSettings = { ...appSettings, theme: settingsThemeSelect.value };
   if (setSettings(appSettings)) settingsStatus.textContent = "Tema visual actualizado.";
 });
+function saveTraditionPreference(key, value, message) {
+  const next = { ...appSettings, [key]: value };
+  if (!setSettings(next)) {
+    syncTraditionSettings(appSettings);
+    settingsStatus.textContent = "No se pudo guardar esta preferencia.";
+    return false;
+  }
+  settingsStatus.textContent = message;
+  return true;
+}
+document.getElementById("firework-style-select").addEventListener("change", (event) => {
+  saveTraditionPreference("fireworkStyle", event.currentTarget.value, "Estilo de fuegos actualizado.");
+});
+document.getElementById("celebration-name").addEventListener("change", (event) => {
+  saveTraditionPreference("celebrationName", event.currentTarget.value.trim(), "Nombre de celebración actualizado.");
+});
+document.getElementById("celebration-signature-setting").addEventListener("change", (event) => {
+  saveTraditionPreference("celebrationSignature", event.currentTarget.value.trim(), "Firma de celebración actualizada.");
+});
+document.getElementById("celebration-languages-toggle").addEventListener("change", (event) => {
+  saveTraditionPreference(
+    "rotateCelebrationLanguages",
+    event.currentTarget.checked,
+    event.currentTarget.checked ? "Se rotarán los saludos durante la celebración." : "Rotación de idiomas desactivada."
+  );
+});
+document.getElementById("countdown-words-toggle").addEventListener("change", (event) => {
+  saveTraditionPreference(
+    "finalCountdownWords",
+    event.currentTarget.checked,
+    event.currentTarget.checked ? "Las preuvas se mostrarán también en letras." : "Se mostrarán las preuvas solo con números."
+  );
+});
+reduceStimuliToggle.addEventListener("change", () => {
+  saveTraditionPreference(
+    "reduceStimuli",
+    reduceStimuliToggle.checked,
+    reduceStimuliToggle.checked ? "Modo solo texto activado." : "Modo solo texto desactivado."
+  );
+});
+equalizerStyleSelect.addEventListener("change", () => {
+  saveTraditionPreference("equalizerStyle", equalizerStyleSelect.value, "Estilo del ecualizador actualizado.");
+});
+countdownSpeechToggle.addEventListener("change", () => {
+  if (!("speechSynthesis" in window)) {
+    countdownSpeechToggle.checked = false;
+    showToast("Este navegador no admite lectura por voz.");
+    return;
+  }
+  saveTraditionPreference(
+    "countdownSpeechEnabled",
+    countdownSpeechToggle.checked,
+    countdownSpeechToggle.checked ? "Lectura por voz disponible bajo demanda." : "Lectura por voz desactivada."
+  );
+});
+document.getElementById("countdown-speech").addEventListener("click", () => {
+  if (!appSettings.countdownSpeechEnabled || !("speechSynthesis" in window)) return;
+  const utterance = new SpeechSynthesisUtterance(countdownLive.textContent || countdownCaption.textContent);
+  utterance.lang = "es-ES";
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+});
 wakeLockToggle.addEventListener("change", () => {
   appSettings = { ...appSettings, wakeLockEnabled: wakeLockToggle.checked };
   if (!setSettings(appSettings)) {
@@ -1710,6 +2533,321 @@ importUserDataInput.addEventListener("change", async () => {
     showToast(settingsStatus.textContent);
   }
 });
+
+const wishForm = document.getElementById("wish-form");
+const wishList = document.getElementById("wish-list");
+const wishStatus = document.getElementById("wish-status");
+const wishSearch = document.getElementById("wish-search");
+const wishTypeFilter = document.getElementById("wish-type-filter");
+const wishFavoriteFilter = document.getElementById("wish-favorite-filter");
+const wishDateFilter = document.getElementById("wish-date-filter");
+const wishInspiration = document.getElementById("wish-inspiration");
+const wishInspirationQuote = document.getElementById("wish-inspiration-quote");
+const wishInspirationCount = document.getElementById("wish-inspiration-count");
+const wishesMainCard = document.querySelector(".wishes-pro-card");
+const wishGuestPanel = document.getElementById("wish-guest-panel");
+const wishQuotes = [
+  { text: "Cada año nuevo es una página en blanco: escribe algo que te haga bien." },
+  { text: "Los cambios pequeños también construyen futuros grandes." },
+  { text: "Que tus propósitos nazcan del cuidado, no de la prisa." },
+  { text: "No hace falta tenerlo todo resuelto para dar el primer paso." },
+  { text: "Celebra el camino, además de cada llegada." },
+  { text: "La ilusión también se cultiva con paciencia y compañía." }
+];
+let wishQuoteIndex = 0;
+let guestModeBeforeQuickPass = false;
+
+function normalizeSearchText(value) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
+}
+
+function relativeWishDate(isoDate) {
+  const elapsed = Date.now() - Date.parse(isoDate);
+  if (!Number.isFinite(elapsed)) return "Fecha desconocida";
+  const relative = new Intl.RelativeTimeFormat("es", { numeric: "auto" });
+  const seconds = Math.round(elapsed / 1000);
+  if (Math.abs(seconds) < 60) return relative.format(-seconds, "second");
+  const minutes = Math.round(seconds / 60);
+  if (Math.abs(minutes) < 60) return relative.format(-minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return relative.format(-hours, "hour");
+  const days = Math.round(hours / 24);
+  if (Math.abs(days) < 365) return relative.format(-days, "day");
+  return new Intl.DateTimeFormat("es", { dateStyle: "medium" }).format(new Date(isoDate));
+}
+
+function appendWishButton(container, label, className, onClick, { disabled = false, active = false } = {}) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.textContent = label;
+  button.disabled = disabled;
+  if (active) button.classList.add("is-active");
+  button.addEventListener("click", onClick);
+  container.append(button);
+  return button;
+}
+
+function renderWishCard(wish) {
+  const item = document.createElement("li");
+  item.className = "wish-item";
+  const locked = wish.capsuleOpenAt !== null && Date.parse(wish.capsuleOpenAt) > Date.now();
+  item.classList.toggle("is-favorite", !locked && wish.favorite);
+  item.classList.toggle("is-complete", !locked && wish.completed);
+  if (locked) {
+    if (wish.signature) {
+      const signature = document.createElement("span");
+      signature.className = "wish-item-signature";
+      signature.textContent = `Firmado: ${wish.signature}`;
+      item.append(signature);
+    }
+    const capsule = document.createElement("p");
+    capsule.className = "wish-capsule-message";
+    capsule.textContent = `Cápsula del tiempo. Se desbloqueará el ${formatMilestoneDate(wish.capsuleOpenAt)}.`;
+    item.append(capsule);
+    return item;
+  }
+  const heading = document.createElement("div");
+  heading.className = "wish-item-heading";
+  const type = document.createElement("span");
+  type.className = "wish-item-kind";
+  type.textContent = wish.kind === "resolution" ? "Propósito" : "Deseo";
+  const date = document.createElement("time");
+  date.className = "wish-item-date";
+  date.dateTime = wish.createdAt;
+  date.textContent = relativeWishDate(wish.createdAt);
+  heading.append(type, date);
+  item.append(heading);
+
+  const text = document.createElement("p");
+  text.className = "wish-item-text";
+  text.textContent = wish.text;
+  item.append(text);
+
+  if (wish.signature) {
+    const signature = document.createElement("span");
+    signature.className = "wish-item-signature";
+    signature.textContent = `Firmado: ${wish.signature}`;
+    item.append(signature);
+  }
+
+  const reactions = document.createElement("div");
+  reactions.className = "wish-reactions";
+  const reactionLabels = [
+    ["heart", "❤️", "Me gusta"],
+    ["party", "🎉", "Celebrar"],
+    ["sparkles", "✨", "Enviar buenos deseos"]
+  ];
+  for (const [key, emoji, label] of reactionLabels) {
+    appendWishButton(
+      reactions,
+      `${emoji} ${wish.reactions[key]}`,
+      "wish-reaction",
+      () => reactToWish(wish.id, key),
+      { disabled: wish.reactions[key] >= 1000000 }
+    ).setAttribute("aria-label", `${label}: ${wish.reactions[key]}`);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "wish-item-actions";
+  if (wish.kind === "resolution") {
+    const completeLabel = document.createElement("label");
+    completeLabel.className = "wish-item-complete";
+    const complete = document.createElement("input");
+    complete.type = "checkbox";
+    complete.checked = wish.completed;
+    complete.setAttribute("aria-label", "Marcar propósito como completado");
+    complete.addEventListener("change", () => {
+      if (setWishCompleted(wish.id, complete.checked) && complete.checked) {
+        launchConfetti(reducedMotion ? 8 : 48);
+      }
+    });
+    completeLabel.append(complete, document.createTextNode("Completado"));
+    actions.append(completeLabel);
+  }
+  appendWishButton(
+    actions,
+    wish.favorite ? "★ Quitar de favoritos" : "☆ Guardar en favoritos",
+    "wish-item-action",
+    () => toggleWishFavorite(wish.id),
+    { active: wish.favorite }
+  );
+  appendWishButton(actions, "Exportar SVG", "wish-item-action", () => downloadWishSvg(wish));
+  appendWishButton(actions, "Eliminar", "wish-item-action", () => {
+    if (window.confirm("¿Quieres eliminar este deseo de DEL 27?")) removeWish(wish.id);
+  });
+  item.append(reactions, actions);
+  return item;
+}
+
+function renderWishInspiration() {
+  const quote = wishQuotes[wishQuoteIndex];
+  wishInspirationQuote.textContent = quote.text;
+  wishInspirationCount.textContent = `${wishQuoteIndex + 1} de ${wishQuotes.length}`;
+}
+
+function renderWishes() {
+  const query = normalizeSearchText(wishSearch.value.trim());
+  const selectedType = wishTypeFilter.value;
+  const favoritesOnly = wishFavoriteFilter.value === "favorites";
+  const dateFrom = wishDateFilter.value
+    ? new Date(`${wishDateFilter.value}T00:00:00`).getTime()
+    : Number.NEGATIVE_INFINITY;
+  const now = Date.now();
+  const visibleWishes = getWishes().filter((wish) => {
+    if (selectedType !== "all" && wish.kind !== selectedType) return false;
+    if (favoritesOnly && !wish.favorite) return false;
+    if (Date.parse(wish.createdAt) < dateFrom) return false;
+    if (query) {
+      const capsuleLocked = wish.capsuleOpenAt !== null && Date.parse(wish.capsuleOpenAt) > now;
+      const searchableText = capsuleLocked ? wish.signature : `${wish.signature} ${wish.text}`;
+      if (!normalizeSearchText(searchableText).includes(query)) return false;
+    }
+    return true;
+  });
+  wishList.replaceChildren(...visibleWishes.map(renderWishCard));
+  wishInspiration.hidden = visibleWishes.length > 0;
+  if (!visibleWishes.length) renderWishInspiration();
+}
+
+function escapeSvgText(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function wrapCardText(value, maxLength = 46, maxLines = 7) {
+  const words = String(value).split(/\s+/);
+  const lines = [];
+  let line = "";
+  for (const word of words) {
+    const next = line ? `${line} ${word}` : word;
+    if (next.length > maxLength && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+    if (lines.length >= maxLines) break;
+  }
+  if (line && lines.length < maxLines) lines.push(line);
+  if (words.join(" ").length > lines.join(" ").length && lines.length) {
+    lines[lines.length - 1] = `${lines[lines.length - 1].slice(0, maxLength - 1)}…`;
+  }
+  return lines;
+}
+
+function downloadSvgCard({ heading, body, signature, filename }) {
+  const lines = wrapCardText(body);
+  const bodyLines = lines.map((line, index) =>
+    `<text x="100" y="${278 + index * 46}" fill="#f5f3f0" font-size="32">${escapeSvgText(line)}</text>`
+  ).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630"><rect width="1200" height="630" fill="#070709"/><path d="M0 0h1200v10H0z" fill="#ff6a00"/><circle cx="1050" cy="170" r="110" fill="none" stroke="#ff6a00" stroke-width="3" opacity=".5"/><circle cx="1050" cy="170" r="74" fill="none" stroke="#ff9a2f" stroke-width="2" opacity=".6"/><text x="100" y="150" fill="#ff9a2f" font-family="Arial,sans-serif" font-size="24" letter-spacing="6">${escapeSvgText(heading.toUpperCase())}</text><text x="100" y="218" fill="#ff6a00" font-family="Arial,sans-serif" font-size="54" font-weight="700">DEL 27</text>${bodyLines}<text x="100" y="548" fill="#ffbe5c" font-family="Arial,sans-serif" font-size="24">${escapeSvgText(signature || "Con cariño")}</text><text x="100" y="595" fill="#96929a" font-family="Arial,sans-serif" font-size="16">DEL 27 · Urukais KLick · urukais.com</text></svg>`;
+  const fileUrl = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  const download = document.createElement("a");
+  download.href = fileUrl;
+  download.download = filename;
+  download.hidden = true;
+  document.body.append(download);
+  download.click();
+  download.remove();
+  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
+}
+
+function downloadWishSvg(wish) {
+  const safeName = wish.id.replace(/[^A-Za-z0-9_-]/g, "-");
+  downloadSvgCard({
+    heading: wish.kind === "resolution" ? "Propósito 2027" : "Deseo 2027",
+    body: wish.text,
+    signature: wish.signature ? `Firmado: ${wish.signature}` : "Un deseo para 2027",
+    filename: `del-27-deseo-${safeName}.svg`
+  });
+  wishStatus.textContent = "Tarjeta SVG del deseo preparada para descargar.";
+}
+
+document.getElementById("export-celebration-card").addEventListener("click", () => {
+  const greeting = `${celebrationGreetings[0]}${appSettings.celebrationName ? `, ${appSettings.celebrationName}` : ""}!`;
+  downloadSvgCard({
+    heading: "Bienvenida 2027",
+    body: greeting,
+    signature: appSettings.celebrationSignature
+      ? `Enviado por ${appSettings.celebrationSignature}`
+      : "Que sea un año inolvidable",
+    filename: "del-27-feliz-2027.svg"
+  });
+  showToast("Tarjeta SVG de celebración preparada para descargar.");
+});
+
+document.getElementById("wish-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = document.getElementById("wish-text").value.trim();
+  const signature = document.getElementById("wish-signature").value.trim();
+  const kind = document.getElementById("wish-is-resolution").checked ? "resolution" : "wish";
+  const isCapsule = document.getElementById("wish-is-capsule").checked;
+  const selectedDate = document.getElementById("wish-capsule-date").value;
+  const capsuleOpenAt = isCapsule && selectedDate !== "now" ? selectedDate : null;
+  const wish = createWish({ text, signature, kind, capsuleOpenAt });
+  if (!wish) {
+    wishStatus.textContent = "No se pudo guardar el deseo. Comprueba el texto y el espacio disponible.";
+    return;
+  }
+  event.currentTarget.reset();
+  document.getElementById("wish-capsule-date").disabled = true;
+  wishStatus.textContent = getGuestMode()
+    ? "Deseo añadido solo a esta sesión de invitado; no se guardará en este dispositivo."
+    : "Deseo guardado en este dispositivo y sincronizado con tus otras pestañas.";
+  renderWishes();
+});
+
+for (const control of [wishSearch, wishTypeFilter, wishFavoriteFilter, wishDateFilter]) {
+  control.addEventListener(control === wishSearch ? "input" : "change", renderWishes);
+}
+document.getElementById("wish-is-capsule").addEventListener("change", (event) => {
+  document.getElementById("wish-capsule-date").disabled = !event.currentTarget.checked;
+});
+document.getElementById("wish-inspiration-previous").addEventListener("click", () => {
+  wishQuoteIndex = (wishQuoteIndex - 1 + wishQuotes.length) % wishQuotes.length;
+  renderWishInspiration();
+});
+document.getElementById("wish-inspiration-next").addEventListener("click", () => {
+  wishQuoteIndex = (wishQuoteIndex + 1) % wishQuotes.length;
+  renderWishInspiration();
+});
+
+document.getElementById("wish-guest-start").addEventListener("click", () => {
+  guestModeBeforeQuickPass = getGuestMode();
+  setGuestMode(true);
+  wishesMainCard.hidden = true;
+  wishGuestPanel.hidden = false;
+  document.getElementById("wish-guest-text").focus();
+});
+document.getElementById("wish-guest-cancel").addEventListener("click", () => {
+  wishGuestPanel.hidden = true;
+  wishesMainCard.hidden = false;
+  setGuestMode(guestModeBeforeQuickPass);
+  document.getElementById("wish-guest-start").focus();
+});
+document.getElementById("wish-guest-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const wish = createWish({
+    text: document.getElementById("wish-guest-text").value.trim(),
+    signature: document.getElementById("wish-guest-signature").value.trim()
+  });
+  if (!wish) {
+    wishStatus.textContent = "No se pudo añadir el deseo. Comprueba el texto.";
+    return;
+  }
+  event.currentTarget.reset();
+  wishGuestPanel.hidden = true;
+  wishesMainCard.hidden = false;
+  activateTab(tabs[0], true);
+  showToast("Deseo de invitado añadido a esta sesión. Modo invitado sigue activo; no se guardará en el dispositivo.");
+});
+
+renderWishes();
 
 function processShareTarget() {
   const params = new URLSearchParams(window.location.search);

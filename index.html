@@ -64,6 +64,7 @@
     <script type="module" src="./js/videos.js"></script>
   </head>
   <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <canvas class="fireworks" id="fireworks" aria-hidden="true"></canvas>
     <div class="app-shell">
       <header class="site-header">
@@ -74,11 +75,15 @@
         <p class="header-note">UNA NUEVA VUELTA AL SOL</p>
         <div class="header-actions">
           <button class="header-action" id="tv-mode-toggle" type="button" aria-pressed="false">Modo TV / Fiesta</button>
+          <button class="header-action" id="waiting-room-toggle" type="button">Sala de espera</button>
           <button class="header-action party-only-control" id="countdown-only-toggle" type="button" aria-pressed="false">Solo cuenta atrás</button>
           <label class="header-action party-only-control party-attract-control" for="party-attract-toggle">
             <input id="party-attract-toggle" type="checkbox">
             Salvapantallas automático
           </label>
+          <button class="header-action" id="open-grapes-game" type="button">Doce uvas</button>
+          <button class="header-action" id="open-preuvas" type="button">Preuvas</button>
+          <button class="header-action" id="chin-chin" type="button">¡Chin-chin!</button>
           <button class="header-action" id="audio-only-toggle" type="button" aria-pressed="false">Solo audio</button>
           <button class="header-action" id="chime-toggle" type="button" aria-pressed="false" aria-label="Activar campanadas">Activar campanadas</button>
           <button class="header-action party-simulate" id="simulate-arrival" type="button">Simular llegada de 2027</button>
@@ -91,6 +96,7 @@
         <span>Nueva versión disponible</span>
         <button class="update-button" id="update-reload" type="button">→ Recargar</button>
       </aside>
+      <p class="mode-status" id="mode-status" role="status" aria-live="polite" hidden></p>
 
       <nav class="main-nav" aria-label="Secciones principales" aria-orientation="horizontal" role="tablist">
         <button class="nav-tab is-active" id="tab-inicio" type="button" role="tab" aria-selected="true" aria-controls="panel-inicio" tabindex="0" data-tab="inicio">Inicio</button>
@@ -117,10 +123,30 @@
             <div class="final-countdown" id="final-countdown" aria-hidden="true" hidden></div>
             <p class="visually-hidden" id="countdown-live" role="status" aria-live="polite" aria-atomic="true"></p>
             <p class="countdown-caption" id="countdown-caption">PARA EL PRIMER AMANECER</p>
+            <p class="waiting-room-quote" id="waiting-room-quote" aria-live="polite" hidden></p>
+            <div class="countdown-city-picker">
+              <label for="countdown-city">Ciudad de mi Nochevieja</label>
+              <select id="countdown-city">
+                <option value="Europe/Madrid">Madrid</option>
+                <option value="Atlantic/Canary">Canarias</option>
+                <option value="America/Mexico_City">Ciudad de México</option>
+                <option value="America/Bogota">Bogotá</option>
+                <option value="America/Lima">Lima</option>
+                <option value="America/Argentina/Buenos_Aires">Buenos Aires</option>
+                <option value="America/Santiago">Santiago</option>
+                <option value="America/New_York">Miami</option>
+                <option value="Asia/Tokyo">Tokio</option>
+                <option value="Australia/Sydney">Sídney</option>
+                <option value="UTC">UTC</option>
+              </select>
+            </div>
             <p class="celebration-message" id="celebration-message" hidden></p>
+            <p class="celebration-signature" id="celebration-signature" hidden></p>
             <button class="button button-primary launch-button" id="launch-fireworks" type="button">
               <span aria-hidden="true">✦</span> Lanzar fuegos
             </button>
+            <button class="button video-action celebration-export" id="export-celebration-card" type="button">Exportar tarjeta de celebración</button>
+            <button class="button video-action countdown-speech" id="countdown-speech" type="button" disabled>Leer cuenta atrás en voz alta</button>
             <p class="tv-hints">F: fuegos · Espacio: música · Escape: salir</p>
           </div>
 
@@ -133,13 +159,35 @@
               <span class="clock-indicator"><span class="live-dot"></span> EN VIVO</span>
             </div>
             <div class="clock-grid">
-              <article class="clock-card"><span class="clock-city">Tokio</span><time class="clock-time" data-timezone="Asia/Tokyo">--:--:--</time><span class="clock-zone">UTC+9</span></article>
-              <article class="clock-card"><span class="clock-city">Sídney</span><time class="clock-time" data-timezone="Australia/Sydney">--:--:--</time><span class="clock-zone">UTC+10/11</span></article>
-              <article class="clock-card"><span class="clock-city">Madrid</span><time class="clock-time" data-timezone="Europe/Madrid">--:--:--</time><span class="clock-zone">UTC+1/2</span></article>
-              <article class="clock-card"><span class="clock-city">Londres</span><time class="clock-time" data-timezone="Europe/London">--:--:--</time><span class="clock-zone">UTC+0/1</span></article>
-              <article class="clock-card"><span class="clock-city">Nueva York</span><time class="clock-time" data-timezone="America/New_York">--:--:--</time><span class="clock-zone">UTC−5/4</span></article>
-              <article class="clock-card"><span class="clock-city">Ciudad de México</span><time class="clock-time" data-timezone="America/Mexico_City">--:--:--</time><span class="clock-zone">UTC−6</span></article>
+              <article class="clock-card"><span class="clock-city">Tokio</span><time class="clock-time" data-timezone="Asia/Tokyo">--:--:--</time><span class="clock-zone">UTC+9</span><span class="clock-new-year" role="status" aria-live="polite" hidden></span></article>
+              <article class="clock-card"><span class="clock-city">Sídney</span><time class="clock-time" data-timezone="Australia/Sydney">--:--:--</time><span class="clock-zone">UTC+10/11</span><span class="clock-new-year" role="status" aria-live="polite" hidden></span></article>
+              <article class="clock-card"><span class="clock-city">Madrid</span><time class="clock-time" data-timezone="Europe/Madrid">--:--:--</time><span class="clock-zone">UTC+1/2</span><span class="clock-new-year" role="status" aria-live="polite" hidden></span></article>
+              <article class="clock-card"><span class="clock-city">Londres</span><time class="clock-time" data-timezone="Europe/London">--:--:--</time><span class="clock-zone">UTC+0/1</span><span class="clock-new-year" role="status" aria-live="polite" hidden></span></article>
+              <article class="clock-card"><span class="clock-city">Nueva York</span><time class="clock-time" data-timezone="America/New_York">--:--:--</time><span class="clock-zone">UTC−5/4</span><span class="clock-new-year" role="status" aria-live="polite" hidden></span></article>
+              <article class="clock-card"><span class="clock-city">Ciudad de México</span><time class="clock-time" data-timezone="America/Mexico_City">--:--:--</time><span class="clock-zone">UTC−6</span><span class="clock-new-year" role="status" aria-live="polite" hidden></span></article>
             </div>
+          </section>
+          <section class="content-card milestone-card" aria-labelledby="milestones-title">
+            <div class="video-section-heading">
+              <p class="eyebrow">MARCA EL PRÓXIMO MOMENTO</p>
+              <h2 id="milestones-title">Hitos de cuenta atrás</h2>
+            </div>
+            <div class="milestone-quick-list" role="group" aria-label="Hitos próximos">
+              <button class="milestone-button is-active" type="button" data-countdown-target="new-year">Año Nuevo 2027</button>
+              <button class="milestone-button" type="button" data-countdown-target="christmas-eve">Nochebuena</button>
+              <button class="milestone-button" type="button" data-countdown-target="tokyo-new-year">Fin de año en Tokio</button>
+              <button class="milestone-button" type="button" data-countdown-target="lunar-new-year">Año Nuevo Chino 2027</button>
+            </div>
+            <form class="milestone-form" id="milestone-form">
+              <label for="milestone-name">Añadir un hito personal</label>
+              <div class="milestone-form-fields">
+                <input id="milestone-name" type="text" maxlength="60" placeholder="Nombre del hito" required>
+                <input id="milestone-date" type="datetime-local" required>
+                <button class="button button-primary" type="submit">Guardar hito</button>
+              </div>
+            </form>
+            <ol class="milestone-custom-list" id="milestone-custom-list" aria-label="Hitos personales guardados"></ol>
+            <p class="milestone-status" id="milestone-status" role="status" aria-live="polite"></p>
           </section>
           <section class="content-card anniversary-card" aria-labelledby="anniversary-title">
             <div class="video-section-heading">
@@ -168,6 +216,21 @@
               <input id="station-search" type="search" name="q" maxlength="100" placeholder="Nombre de emisora o país" autocomplete="off">
               <button class="button button-primary" type="submit">Buscar</button>
             </form>
+            <div class="radio-search-options">
+              <label for="radio-country-filter">País
+                <select id="radio-country-filter">
+                  <option value="">Todos</option>
+                  <option value="ES">España</option>
+                  <option value="MX">México</option>
+                  <option value="AR">Argentina</option>
+                  <option value="CO">Colombia</option>
+                  <option value="CL">Chile</option>
+                  <option value="PE">Perú</option>
+                  <option value="US">EE. UU.</option>
+                </select>
+              </label>
+              <button class="button video-action" id="radio-random" type="button">Radio aleatoria</button>
+            </div>
             <div class="genre-list" role="group" aria-label="Filtrar por género e idioma">
               <button class="genre-button is-active" type="button" data-genre="electronic" aria-pressed="true">Electrónica</button>
               <button class="genre-button" type="button" data-genre="synthwave" aria-pressed="false">Onda sintética</button>
@@ -245,17 +308,38 @@
                 </select>
               </label>
               <label for="video-year-filter">Año
-                <input id="video-year-filter" name="anio" type="number" inputmode="numeric" min="1888" max="2100" placeholder="Cualquier año">
+                <select id="video-year-filter" name="anio">
+                  <option value="2022-2027" selected>Modernos (2022–2027)</option>
+                  <option value="2024-2027">Últimos (2024–2027)</option>
+                  <option value="2020+">2020+</option>
+                  <option value="all">Todos</option>
+                </select>
               </label>
             </div>
+            <form class="archive-direct-form" id="archive-direct-form">
+              <label class="visually-hidden" for="archive-direct-input">Abrir un identificador o enlace de Internet Archive</label>
+              <input id="archive-direct-input" type="text" maxlength="500" placeholder="Identificador o enlace archive.org/details/…" autocomplete="off">
+              <button class="button video-action" type="submit">Abrir vídeo de Archive.org</button>
+            </form>
+            <p class="archive-direct-status" id="archive-direct-status" role="status" aria-live="polite"></p>
             <p class="video-search-status" id="video-search-status" role="status" aria-live="polite">Buscando vídeos…</p>
+            <button class="button video-expand-search" id="video-expand-search" type="button" hidden>Ampliar búsqueda (2020+)</button>
             <div class="video-continue-row" id="video-continue-row" hidden>
               <button class="button video-action" id="continue-video" type="button">Seguir viendo</button>
               <button class="button video-action" id="show-video-queue" type="button" aria-expanded="false" aria-controls="video-queue-panel">Ver cola (0)</button>
               <button class="button video-action" id="play-next-video" type="button" disabled>Siguiente</button>
+              <button class="button video-action" id="show-video-history" type="button" aria-expanded="false" aria-controls="video-history-panel">Historial reciente (0)</button>
             </div>
             <section class="video-queue-panel" id="video-queue-panel" aria-label="Cola de vídeos" hidden>
+              <div class="video-queue-actions">
+                <button class="button video-action" id="resume-video-queue" type="button" disabled>Reanudar cola</button>
+                <button class="button video-action" id="clear-video-queue" type="button" disabled>Vaciar cola</button>
+              </div>
               <ol class="video-queue-list" id="video-queue-list"></ol>
+            </section>
+            <section class="video-history-panel" id="video-history-panel" aria-labelledby="video-history-heading" hidden>
+              <h3 id="video-history-heading">Vistos recientemente</h3>
+              <ol class="video-history-list" id="video-history-list" aria-label="Últimos vídeos vistos"></ol>
             </section>
             <ol class="video-results" id="video-results" aria-label="Resultados de Internet Archive" aria-busy="true"></ol>
             <div class="video-pagination">
@@ -274,6 +358,12 @@
               <button class="button button-primary" type="submit">Reproducir</button>
             </form>
             <p class="youtube-status" id="youtube-status" role="status" aria-live="polite">Se abrirá en un reproductor con privacidad mejorada.</p>
+            <div class="video-suggestions">
+              <p>Busca vídeos actuales en YouTube y pega su enlace aquí para abrirlos en el reproductor privado, sin clave de API.</p>
+              <a href="https://www.youtube.com/results?search_query=directos+4K+2026" target="_blank" rel="noopener noreferrer">Directos 4K recientes</a>
+              <a href="https://www.youtube.com/results?search_query=videos+4K+recientes+2026" target="_blank" rel="noopener noreferrer">Vídeos 4K recientes</a>
+              <a href="https://www.youtube.com/results?search_query=musica+en+directo+4K+2026" target="_blank" rel="noopener noreferrer">Música en directo 4K</a>
+            </div>
           </section>
         </section>
 
@@ -283,11 +373,89 @@
             <h1>Deseos<span>.</span></h1>
             <p class="hero-copy">Que 2027 te acerque a todo eso que todavía sueñas.</p>
           </div>
-          <div class="content-card wish-card">
-            <span class="wish-star" aria-hidden="true">✦</span>
-            <p>Por los comienzos valientes, las personas que suman y los días que se quedan para siempre.</p>
-            <span class="wish-signature">FELIZ 2027</span>
-          </div>
+          <section class="content-card wishes-pro-card" aria-labelledby="wish-form-title">
+            <div class="video-section-heading">
+              <p class="eyebrow">UN ESPACIO PERSONAL Y LOCAL</p>
+              <h2 id="wish-form-title">Escribe tu deseo</h2>
+            </div>
+            <form class="wish-form" id="wish-form">
+              <label for="wish-text">Tu deseo o propósito
+                <textarea id="wish-text" maxlength="300" rows="3" required placeholder="¿Qué quieres regalarte o lograr en 2027?"></textarea>
+              </label>
+              <div class="wish-form-row">
+                <label for="wish-signature">Firma opcional
+                  <input id="wish-signature" type="text" maxlength="80" placeholder="Tu nombre">
+                </label>
+                <label class="wish-checkbox" for="wish-is-resolution">
+                  <input id="wish-is-resolution" type="checkbox">
+                  Es un propósito
+                </label>
+              </div>
+              <div class="wish-form-row">
+                <label class="wish-checkbox" for="wish-is-capsule">
+                  <input id="wish-is-capsule" type="checkbox">
+                  Cápsula del tiempo
+                </label>
+                <label for="wish-capsule-date">Abrir
+                  <select id="wish-capsule-date" disabled>
+                    <option value="now">Ahora</option>
+                    <option value="2027-01-01T00:00:00+01:00">1 ene 2027</option>
+                    <option value="2028-01-01T00:00:00+01:00">1 ene 2028</option>
+                  </select>
+                </label>
+              </div>
+              <button class="button button-primary" type="submit">Guardar deseo</button>
+            </form>
+            <div class="wish-tools">
+              <label for="wish-search">Filtrar por autor o texto
+                <input id="wish-search" type="search" maxlength="100" placeholder="Buscar deseos">
+              </label>
+              <label for="wish-type-filter">Tipo
+                <select id="wish-type-filter">
+                  <option value="all">Todos</option>
+                  <option value="wish">Deseos</option>
+                  <option value="resolution">Propósitos</option>
+                </select>
+              </label>
+              <label for="wish-favorite-filter">Favoritos
+                <select id="wish-favorite-filter">
+                  <option value="all">Todos</option>
+                  <option value="favorites">Solo favoritos</option>
+                </select>
+              </label>
+              <label for="wish-date-filter">Desde la fecha
+                <input id="wish-date-filter" type="date">
+              </label>
+            </div>
+            <ol class="wish-list" id="wish-list" aria-label="Deseos y propósitos"></ol>
+            <section class="wish-inspiration" id="wish-inspiration" aria-labelledby="wish-inspiration-title" hidden>
+              <span class="wish-star" aria-hidden="true">✦</span>
+              <h3 id="wish-inspiration-title">Una frase para empezar</h3>
+              <p id="wish-inspiration-quote"></p>
+              <div class="wish-inspiration-controls">
+                <button class="button video-action" id="wish-inspiration-previous" type="button">Anterior</button>
+                <span id="wish-inspiration-count" aria-live="polite">1 de 1</span>
+                <button class="button video-action" id="wish-inspiration-next" type="button">Siguiente</button>
+              </div>
+            </section>
+            <button class="button video-action wish-guest-start" id="wish-guest-start" type="button">Pasar el móvil (modo invitado rápido)</button>
+            <p class="wish-status" id="wish-status" role="status" aria-live="polite"></p>
+          </section>
+          <section class="content-card wish-guest-card" id="wish-guest-panel" aria-labelledby="wish-guest-title" hidden>
+            <p class="eyebrow">MODO INVITADO · SIN GUARDAR EN EL DISPOSITIVO</p>
+            <h2 id="wish-guest-title">¿Qué deseas para 2027?</h2>
+            <form class="wish-form" id="wish-guest-form">
+              <label for="wish-guest-text">Tu deseo
+                <textarea id="wish-guest-text" maxlength="300" rows="3" required placeholder="Escribe aquí tu deseo"></textarea>
+              </label>
+              <label for="wish-guest-signature">Firma opcional
+                <input id="wish-guest-signature" type="text" maxlength="80" placeholder="Tu nombre">
+              </label>
+              <button class="button button-primary" type="submit">Añadir deseo de invitado</button>
+              <button class="button video-action" id="wish-guest-cancel" type="button">Volver sin guardar</button>
+            </form>
+            <p class="wish-guest-note">El modo invitado permanece activo para proteger los datos de esta sesión. Puedes desactivarlo en Ajustes.</p>
+          </section>
         </section>
       </main>
 
@@ -311,7 +479,47 @@
             <option value="naranja-clasico">Naranja Clásico</option>
             <option value="neon-lava">Neón Lava</option>
             <option value="dorado-27">Dorado 27</option>
+            <option value="nochevieja-casa">Nochevieja en casa</option>
           </select>
+        </label>
+        <label class="settings-theme" for="firework-style-select">Estilo de fuegos artificiales
+          <select id="firework-style-select">
+            <option value="clasico">Clásico</option>
+            <option value="dorado">Dorado</option>
+            <option value="neon">Neón</option>
+            <option value="estrellas">Lluvia de estrellas</option>
+          </select>
+        </label>
+        <div class="celebration-personalization">
+          <label for="celebration-name">Nombre para el mensaje de celebración
+            <input id="celebration-name" type="text" maxlength="80" placeholder="Tu nombre">
+          </label>
+          <label for="celebration-signature-setting">Firma de la celebración
+            <input id="celebration-signature-setting" type="text" maxlength="80" placeholder="Enviado por…">
+          </label>
+        </div>
+        <label class="guest-mode-toggle" for="celebration-languages-toggle">
+          <input id="celebration-languages-toggle" type="checkbox">
+          <span>Rotar «Feliz 2027» en varios idiomas durante la celebración</span>
+        </label>
+        <label class="guest-mode-toggle" for="countdown-words-toggle">
+          <input id="countdown-words-toggle" type="checkbox">
+          <span>Mostrar las preuvas también en letras</span>
+        </label>
+        <label class="guest-mode-toggle" for="reduce-stimuli-toggle">
+          <input id="reduce-stimuli-toggle" type="checkbox">
+          <span>Modo solo texto / reducir estímulos</span>
+        </label>
+        <label class="settings-theme" for="equalizer-style-select">Estilo del ecualizador visual
+          <select id="equalizer-style-select">
+            <option value="bars">Barras</option>
+            <option value="dots">Puntos</option>
+            <option value="line">Línea</option>
+          </select>
+        </label>
+        <label class="guest-mode-toggle" for="countdown-speech-toggle">
+          <input id="countdown-speech-toggle" type="checkbox">
+          <span>Permitir lectura por voz de la cuenta atrás (solo al pulsar el botón)</span>
         </label>
         <label class="guest-mode-toggle" for="wake-lock-toggle">
           <input id="wake-lock-toggle" type="checkbox">
@@ -339,10 +547,67 @@
         <p class="settings-status" id="settings-status" role="status" aria-live="polite"></p>
         <section class="privacy-summary" id="privacy-summary" aria-labelledby="privacy-title" tabindex="-1">
           <h3 id="privacy-title">Privacidad</h3>
-          <p>DEL 27 puede guardar en este dispositivo tus favoritos, la última emisora, el historial breve, tus ajustes, tus deseos si los guardas y si ya se celebró 2027. Puedes exportar o importar esos datos; el modo invitado evita nuevas escrituras durante esta sesión.</p>
+          <p>DEL 27 puede guardar en este dispositivo tus favoritos, la última emisora, los historiales breves, la cola, los ajustes, los hitos personales, los deseos y sus reacciones, y si ya se celebró 2027. Puedes exportar o importar esos datos; el modo invitado evita nuevas escrituras y descarta los cambios temporales al salir.</p>
           <p>Al usar Música, Vídeos o Efemérides, el navegador consulta Radio Browser, Internet Archive o Wikipedia en español. Los reproductores se conectan a Archive.org o YouTube. DEL 27 no tiene servidor propio ni usa analítica.</p>
           <p>Autoría: Manuel Casimiro Carrasco · Marca: Urukais KLick · <a href="https://urukais.com" target="_blank" rel="noopener noreferrer">urukais.com</a>.</p>
         </section>
+      </dialog>
+
+      <dialog class="content-card tradition-dialog" id="preuvas-dialog" aria-labelledby="preuvas-title" aria-describedby="preuvas-status">
+        <div class="settings-heading">
+          <div>
+            <p class="eyebrow">CUENTA FINAL · SIN MARCAR LA CELEBRACIÓN</p>
+            <h2 id="preuvas-title">Preuvas</h2>
+          </div>
+          <button class="button video-action" id="preuvas-close" type="button">Cerrar</button>
+        </div>
+        <p class="preuvas-copy">Practica la cuenta final del 10 al 1. Esta prueba no activa ni guarda «yaCelebrado2027».</p>
+        <output class="preuvas-count" id="preuvas-count" aria-live="polite">10</output>
+        <p class="preuvas-words" id="preuvas-words" aria-live="polite" hidden></p>
+        <p class="preuvas-status" id="preuvas-status" role="status" aria-live="polite">Pulsa «Empezar» cuando quieras.</p>
+        <div class="dialog-actions">
+          <button class="button button-primary" id="preuvas-start" type="button">Empezar</button>
+          <button class="button video-action" id="preuvas-stop" type="button">Detener</button>
+        </div>
+      </dialog>
+
+      <dialog class="content-card tradition-dialog grapes-dialog" id="grapes-dialog" aria-labelledby="grapes-title" aria-describedby="grapes-status">
+        <div class="settings-heading">
+          <div>
+            <p class="eyebrow">TRADICIÓN INTERACTIVA · SOLO A TU SEÑAL</p>
+            <h2 id="grapes-title">Doce uvas</h2>
+          </div>
+          <button class="button video-action" id="grapes-close" type="button">Cerrar</button>
+        </div>
+        <p class="grapes-copy">Pulsa cada uva al ritmo de la campanada. El sonido solo comienza al pulsar «Empezar».</p>
+        <label class="guest-mode-toggle" for="grapes-puerta-sol">
+          <input id="grapes-puerta-sol" type="checkbox" checked>
+          <span>Tempo Puerta del Sol: 4 cuartos previos y 12 campanadas principales</span>
+        </label>
+        <label class="guest-mode-toggle" for="grapes-sound">
+          <input id="grapes-sound" type="checkbox" checked>
+          <span>Campanadas sintetizadas durante el juego</span>
+        </label>
+        <ol class="grape-list" id="grape-list" aria-label="Las doce uvas">
+          <li><button type="button" class="grape-button" data-grape="0" aria-label="Uva 1" aria-pressed="false">1</button></li>
+          <li><button type="button" class="grape-button" data-grape="1" aria-label="Uva 2" aria-pressed="false">2</button></li>
+          <li><button type="button" class="grape-button" data-grape="2" aria-label="Uva 3" aria-pressed="false">3</button></li>
+          <li><button type="button" class="grape-button" data-grape="3" aria-label="Uva 4" aria-pressed="false">4</button></li>
+          <li><button type="button" class="grape-button" data-grape="4" aria-label="Uva 5" aria-pressed="false">5</button></li>
+          <li><button type="button" class="grape-button" data-grape="5" aria-label="Uva 6" aria-pressed="false">6</button></li>
+          <li><button type="button" class="grape-button" data-grape="6" aria-label="Uva 7" aria-pressed="false">7</button></li>
+          <li><button type="button" class="grape-button" data-grape="7" aria-label="Uva 8" aria-pressed="false">8</button></li>
+          <li><button type="button" class="grape-button" data-grape="8" aria-label="Uva 9" aria-pressed="false">9</button></li>
+          <li><button type="button" class="grape-button" data-grape="9" aria-label="Uva 10" aria-pressed="false">10</button></li>
+          <li><button type="button" class="grape-button" data-grape="10" aria-label="Uva 11" aria-pressed="false">11</button></li>
+          <li><button type="button" class="grape-button" data-grape="11" aria-label="Uva 12" aria-pressed="false">12</button></li>
+        </ol>
+        <p class="grapes-status" id="grapes-status" role="status" aria-live="polite">Cuando estés listo, empieza el juego.</p>
+        <p class="grapes-luck" id="grapes-luck" hidden></p>
+        <div class="dialog-actions">
+          <button class="button button-primary" id="grapes-start" type="button">Empezar las doce uvas</button>
+          <button class="button video-action" id="grapes-reset" type="button">Reiniciar</button>
+        </div>
       </dialog>
 
       <footer class="site-footer">

@@ -1,0 +1,10 @@
+Equipo
+-------
+Autoría: Manuel Casimiro Carrasco
+Marca: Urukais KLick
+Web: https://urukais.com
+
+Tecnología
+----------
+HTML semántico, CSS, JavaScript nativo, módulos ES y PWA.
+Radio Browser, Internet Archive y Wikipedia en español como servicios públicos.

@@ -1,0 +1,48 @@
+name: Informar de un error
+description: Describe un problema reproducible en DEL 27.
+title: "[Error]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        No incluyas datos privados, tokens ni credenciales. Para vulnerabilidades, consulta [SECURITY.md](https://github.com/urukaisk-maker/Del-27/blob/main/SECURITY.md) y no uses una issue pública.
+  - type: textarea
+    id: expected
+    attributes:
+      label: ¿Qué esperabas que ocurriera?
+      description: Describe el resultado esperado.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: ¿Qué ocurrió?
+      description: Incluye mensajes de error si son relevantes, sin datos sensibles.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Abre…
+        2. Pulsa…
+        3. Observa…
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Navegador y dispositivo
+      placeholder: Chromium 131 en Android 15
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Información adicional
+      description: Añade capturas o contexto que ayude a reproducir el error.
+    validations:
+      required: false

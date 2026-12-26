@@ -1,11 +1,14 @@
 import {
   broadcastRadioPlayback,
+  getRadioFavoriteNote,
   getLastStation,
   getRadioHistory,
+  getSettings,
   hasFavorite,
   listFavorites,
   saveRadioPlayback,
   recordStationListen,
+  setRadioFavoriteNote,
   subscribeStateChanges,
   toggleFavorite
 } from "./state.js";
@@ -29,6 +32,8 @@ const stationSearch = document.getElementById("station-search");
 const genreButtons = Array.from(document.querySelectorAll("[data-genre]"));
 const spanishFilter = document.getElementById("spanish-filter");
 const radioFavoritesFilter = document.getElementById("radio-favorites-filter");
+const radioCountryFilter = document.getElementById("radio-country-filter");
+const radioRandomButton = document.getElementById("radio-random");
 const radioStatus = document.getElementById("radio-status");
 const stationList = document.getElementById("station-list");
 const audioPlayer = document.getElementById("audio-player");
@@ -55,6 +60,7 @@ let selectedGenre = "electronic";
 let spanishOnly = true;
 let radioFavoritesOnly = false;
 let selectedStation = null;
+let visibleStations = [];
 let requestController = null;
 let searchTimer = 0;
 let lastPlayedStation = getLastStation();
@@ -67,8 +73,18 @@ let stablePlaybackTimer = 0;
 let reconnectExhausted = false;
 let sleepTimerDeadline = 0;
 let sleepTimerInterval = 0;
+let sleepFadeStarted = false;
 let remotePlaybackSource = "";
 let remotePlaybackStationId = "";
+let targetVolume = Number(volumeControl.value);
+let volumeFrame = 0;
+let volumeTransitionId = 0;
+let volumeRampResolve = null;
+let stationTransitionId = 0;
+let fadeInAfterSwitch = false;
+let radioDucked = false;
+let radioDuckTimer = 0;
+let radioSettings = getSettings();
 
 if (lastPlayedStation) selectedStation = { station: lastPlayedStation, stationIndex: -1 };
 
@@ -83,11 +99,120 @@ spanishFilter.addEventListener("click", () => {
   spanishFilter.setAttribute("aria-pressed", String(spanishOnly));
   loadStations();
 });
+radioCountryFilter.addEventListener("change", loadStations);
+radioRandomButton.addEventListener("click", () => {
+  const candidates = radioFavoritesOnly
+    ? visibleStations
+    : visibleStations.filter(isSpanishStation);
+  if (!candidates.length) {
+    window.showToast(radioFavoritesOnly
+      ? "No hay emisoras favoritas disponibles para elegir."
+      : "No hay emisoras en español cargadas. Espera a que termine la búsqueda.");
+    return;
+  }
+  const station = candidates[Math.floor(Math.random() * candidates.length)];
+  playStation(station, visibleStations.indexOf(station));
+});
 
 function setPlayerStatus(message, state = "") {
   playerStatus.textContent = message;
   playerStatus.dataset.state = state;
 }
+
+function setAudioVolumeSafely(value) {
+  const normalized = Math.max(0, Math.min(1, value));
+  try {
+    audioPlayer.volume = normalized;
+    return Math.abs(audioPlayer.volume - normalized) < 0.02;
+  } catch {
+    return false;
+  }
+}
+
+function cancelVolumeRamp() {
+  volumeTransitionId += 1;
+  if (volumeFrame) cancelAnimationFrame(volumeFrame);
+  volumeFrame = 0;
+  if (volumeRampResolve) {
+    const resolve = volumeRampResolve;
+    volumeRampResolve = null;
+    resolve(false);
+  }
+}
+
+function fadeAudioVolumeTo(target, duration) {
+  cancelVolumeRamp();
+  const transitionId = volumeTransitionId;
+  const startVolume = audioPlayer.volume;
+  const safeTarget = Math.max(0, Math.min(1, target));
+  if (!Number.isFinite(startVolume) || duration <= 0 || !setAudioVolumeSafely(startVolume)) {
+    setAudioVolumeSafely(safeTarget);
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    const startTime = performance.now();
+    volumeRampResolve = resolve;
+    const finish = (success) => {
+      volumeFrame = 0;
+      volumeRampResolve = null;
+      resolve(success);
+    };
+    const step = (now) => {
+      if (transitionId !== volumeTransitionId) {
+        finish(false);
+        return;
+      }
+      const progress = Math.min(1, (now - startTime) / duration);
+      const value = startVolume + (safeTarget - startVolume) * progress;
+      if (!setAudioVolumeSafely(value)) {
+        finish(false);
+        return;
+      }
+      if (progress < 1) volumeFrame = requestAnimationFrame(step);
+      else finish(true);
+    };
+    volumeFrame = requestAnimationFrame(step);
+  });
+}
+
+function getAudibleTargetVolume() {
+  if (sleepFadeStarted) return 0;
+  return targetVolume * (radioDucked ? 0.3 : 1);
+}
+
+function getHistoryTimeLabel(listenedAt) {
+  if (typeof listenedAt !== "string" || !Number.isFinite(Date.parse(listenedAt))) return "reciente";
+  const listenedDate = new Date(listenedAt);
+  const today = new Date();
+  const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  const listenedDay = new Date(listenedDate.getFullYear(), listenedDate.getMonth(), listenedDate.getDate()).getTime();
+  const daysAgo = Math.round((dayStart - listenedDay) / 86400000);
+  if (daysAgo === 0) return "hoy";
+  if (daysAgo === 1) return "ayer";
+  if (daysAgo > 1 && daysAgo < 7) return "esta semana";
+  return new Intl.DateTimeFormat("es", { dateStyle: "short" }).format(listenedDate);
+}
+
+window.addEventListener("del27:radio-duck", (event) => {
+  const duration = Number(event.detail?.duration);
+  const factor = Number(event.detail?.factor);
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(factor) || factor < 0 || factor > 1) return;
+  radioDucked = true;
+  window.clearTimeout(radioDuckTimer);
+  void fadeAudioVolumeTo(
+    sleepFadeStarted ? 0 : targetVolume * factor,
+    140
+  );
+  radioDuckTimer = window.setTimeout(() => {
+    radioDucked = false;
+    const remainingSleepMs = sleepTimerDeadline ? Math.max(0, sleepTimerDeadline - Date.now()) : 0;
+    if (sleepFadeStarted && remainingSleepMs > 0) {
+      void fadeAudioVolumeTo(0, remainingSleepMs);
+    } else {
+      void fadeAudioVolumeTo(targetVolume, 250);
+    }
+  }, duration);
+});
 
 function cleanStationText(value, fallback, limit) {
   return typeof value === "string"
@@ -197,8 +322,9 @@ function renderRecentStations() {
     const button = document.createElement("button");
     button.className = "radio-history-button";
     button.type = "button";
-    button.textContent = `${station.name} · ${getCountryLabel(station)}`;
-    button.setAttribute("aria-label", `Reproducir ${station.name}`);
+    const timeLabel = getHistoryTimeLabel(station.listenedAt);
+    button.textContent = `${station.name} · ${getCountryLabel(station)} · ${timeLabel}`;
+    button.setAttribute("aria-label", `Reproducir ${station.name}, escuchada ${timeLabel}`);
     button.addEventListener("click", () => playStation(station, -1));
     item.append(button);
     radioHistoryList.append(item);
@@ -209,8 +335,9 @@ function savePlayedStation(station) {
   const normalized = normalizeStationRecord(station);
   if (!normalized) return;
   lastPlayedStation = normalized;
+  const listenedStation = { ...normalized, listenedAt: new Date().toISOString() };
   recentStations = [
-    normalized,
+    listenedStation,
     ...recentStations.filter((entry) => entry.stationuuid !== normalized.stationuuid)
   ].slice(0, MAX_RECENT_STATIONS);
   saveRadioPlayback(lastPlayedStation, recentStations);
@@ -225,6 +352,8 @@ function createStationParams() {
     order: "votes",
     reverse: "true"
   });
+  const countryCode = radioCountryFilter.value;
+  if (countryCode) params.set("countrycode", countryCode);
   if (spanishOnly) params.set("language", "spanish");
   return params;
 }
@@ -316,6 +445,7 @@ function getActiveHttpsStations(stations) {
 }
 
 function renderStations(stations) {
+  visibleStations = stations;
   stationList.replaceChildren();
   for (const [index, station] of stations.entries()) {
     const item = document.createElement("li");
@@ -356,7 +486,7 @@ function renderStations(stations) {
       if (isFavorite === null) return;
       window.showToast(isFavorite ? "Emisora añadida a favoritos." : "Emisora retirada de favoritos.");
       if (radioFavoritesOnly) loadStations();
-      else updateStationFavoriteButton(favoriteButton, favoriteId);
+      else renderStations(visibleStations);
     });
     updateStationFavoriteButton(favoriteButton, favoriteId);
 
@@ -372,6 +502,29 @@ function renderStations(stations) {
       item.append(info, votes, favoriteButton, shareButton);
     } else {
       item.append(info, votes, favoriteButton);
+    }
+
+    if (
+      hasFavorite("stations", favoriteId) &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(favoriteId)
+    ) {
+      const noteLabel = document.createElement("label");
+      noteLabel.className = "favorite-note-control";
+      noteLabel.textContent = "Nota opcional";
+      const noteInput = document.createElement("input");
+      noteInput.type = "text";
+      noteInput.maxLength = 200;
+      noteInput.value = getRadioFavoriteNote(favoriteId);
+      noteInput.placeholder = "Añadir una nota";
+      noteInput.setAttribute("aria-label", `Nota para ${stationName}`);
+      noteInput.addEventListener("change", () => {
+        if (!setRadioFavoriteNote(favoriteId, noteInput.value)) {
+          noteInput.value = getRadioFavoriteNote(favoriteId);
+          window.showToast("No se pudo guardar la nota de la emisora.");
+        }
+      });
+      noteLabel.append(noteInput);
+      item.append(noteLabel);
     }
 
     const playButton = document.createElement("button");
@@ -414,6 +567,7 @@ async function loadStations() {
     const normalizedQuery = query.toLocaleLowerCase("es");
     const stations = getActiveHttpsStations(listFavorites("stations"))
       .filter((station) => !spanishOnly || isSpanishStation(station))
+      .filter((station) => !radioCountryFilter.value || station.countrycode === radioCountryFilter.value)
       .filter((station) =>
         !normalizedQuery ||
         `${station.name || ""} ${getCountryLabel(station)}`.toLocaleLowerCase("es").includes(normalizedQuery)
@@ -446,7 +600,8 @@ async function loadStations() {
 
     if (signal.aborted) return;
     const stations = getActiveHttpsStations(results)
-      .filter((station) => !spanishOnly || isSpanishStation(station));
+      .filter((station) => !spanishOnly || isSpanishStation(station))
+      .filter((station) => !radioCountryFilter.value || station.countrycode === radioCountryFilter.value);
     renderStations(stations);
     setRadioStatus(
       stations.length
@@ -549,13 +704,24 @@ async function startPlayback(isRetry = false) {
   }
 }
 
-function playStation(station, stationIndex) {
+async function playStation(station, stationIndex) {
   const safeStation = normalizeStationRecord(station);
   if (!safeStation) {
     setPlayerStatus("Esta emisora no ofrece una dirección HTTPS segura de audio.", "error");
     return;
   }
+  const transitionId = ++stationTransitionId;
+  const currentStream = selectedStation ? getHttpsStream(selectedStation.station) : "";
+  const changingActiveStream = !audioPlayer.paused &&
+    currentStream !== safeStation.url_resolved;
+  if (changingActiveStream) {
+    await fadeAudioVolumeTo(0, 400);
+    if (transitionId !== stationTransitionId) return;
+    audioPlayer.pause();
+  }
   selectedStation = { station: safeStation, stationIndex };
+  fadeInAfterSwitch = changingActiveStream;
+  setAudioVolumeSafely(changingActiveStream ? 0 : getAudibleTargetVolume());
   nowPlaying.textContent = safeStation.name;
   setStationArtwork(safeStation);
   setPlayerStatus("Conectando con la emisora…", "loading");
@@ -598,6 +764,20 @@ radioFavoritesFilter.addEventListener("click", () => {
   loadStations();
 });
 
+function applyEqualizerStyle(style) {
+  if (["bars", "dots", "line"].includes(style)) audioEqualizer.dataset.style = style;
+}
+
+applyEqualizerStyle(radioSettings.equalizerStyle);
+subscribeStateChanges((change) => {
+  if (change.type === "settings") {
+    radioSettings = change.value;
+    applyEqualizerStyle(radioSettings.equalizerStyle);
+  } else if (change.type === "radio-notes") {
+    renderStations(visibleStations);
+  }
+});
+
 function pausePlayback() {
   automaticReconnect = false;
   clearReconnectTimers();
@@ -608,24 +788,32 @@ function updateSleepTimer() {
   if (!sleepTimerDeadline) return;
   const seconds = Math.max(0, Math.ceil((sleepTimerDeadline - Date.now()) / 1000));
   if (!seconds) {
-    cancelSleepTimer();
     stopPlayback();
     window.showToast("Temporizador finalizado: radio detenida.");
     return;
+  }
+  if (seconds <= 10 && !sleepFadeStarted) {
+    sleepFadeStarted = true;
+    void fadeAudioVolumeTo(0, seconds * 1000);
   }
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = seconds % 60;
   sleepTimerCountdown.textContent = `Apagado en ${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
 }
 
-function cancelSleepTimer() {
+function cancelSleepTimer(restoreVolume = true) {
   window.clearInterval(sleepTimerInterval);
   sleepTimerInterval = 0;
   sleepTimerDeadline = 0;
+  const wasFading = sleepFadeStarted;
+  sleepFadeStarted = false;
   sleepTimerCountdown.hidden = true;
   sleepTimerCountdown.textContent = "";
   sleepTimerCancel.hidden = true;
   sleepTimerSelect.value = "0";
+  if (restoreVolume && wasFading) {
+    void fadeAudioVolumeTo(targetVolume * (radioDucked ? 0.3 : 1), 250);
+  }
 }
 
 sleepTimerSelect.addEventListener("change", () => {
@@ -650,7 +838,13 @@ resumeLastStationButton.addEventListener("click", () => {
 });
 
 function stopPlayback() {
-  cancelSleepTimer();
+  cancelSleepTimer(false);
+  stationTransitionId += 1;
+  fadeInAfterSwitch = false;
+  window.clearTimeout(radioDuckTimer);
+  radioDuckTimer = 0;
+  radioDucked = false;
+  cancelVolumeRamp();
   automaticReconnect = false;
   clearReconnectTimers();
   reconnectAttempts = 0;
@@ -659,6 +853,7 @@ function stopPlayback() {
   audioPlayer.pause();
   audioPlayer.removeAttribute("src");
   audioPlayer.load();
+  setAudioVolumeSafely(targetVolume);
   nowPlaying.textContent = "Sin emisora seleccionada";
   radioCover.src = DEFAULT_RADIO_ARTWORK;
   if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
@@ -674,12 +869,15 @@ function stopPlayback() {
 stopButton.addEventListener("click", stopPlayback);
 
 volumeControl.addEventListener("input", () => {
-  audioPlayer.volume = Number(volumeControl.value);
-  audioEqualizer.style.setProperty("--volume-scale", String(Math.max(0.15, audioPlayer.volume)));
+  targetVolume = Number(volumeControl.value);
+  if (!sleepFadeStarted) {
+    void fadeAudioVolumeTo(targetVolume * (radioDucked ? 0.3 : 1), 120);
+  }
+  audioEqualizer.style.setProperty("--volume-scale", String(Math.max(0.15, targetVolume)));
 });
 
-audioPlayer.volume = Number(volumeControl.value);
-audioEqualizer.style.setProperty("--volume-scale", String(Math.max(0.15, audioPlayer.volume)));
+setAudioVolumeSafely(targetVolume);
+audioEqualizer.style.setProperty("--volume-scale", String(Math.max(0.15, targetVolume)));
 audioPlayer.addEventListener("loadstart", () => {
   audioEqualizer.classList.remove("is-active");
   setLiveIndicator(false);
@@ -704,6 +902,12 @@ audioPlayer.addEventListener("playing", () => {
   audioEqualizer.classList.add("is-active");
   setLiveIndicator(true);
   setPlayerStatus("En emisión");
+  if (fadeInAfterSwitch) {
+    fadeInAfterSwitch = false;
+    void fadeAudioVolumeTo(getAudibleTargetVolume(), 400);
+  } else if (!sleepFadeStarted) {
+    setAudioVolumeSafely(getAudibleTargetVolume());
+  }
   if (selectedStation) {
     updateMediaMetadata(selectedStation.station, radioCover.src || DEFAULT_RADIO_ARTWORK);
     window.updateDel27RadioTitle?.(selectedStation.station.name, true);

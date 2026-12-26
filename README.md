@@ -1,35 +1,45 @@
 # DEL 27 — Bienvenida 2027
 
+![Banner futurista de DEL 27 para dar la bienvenida a 2027](./assets/hero-2027.png)
+
 Aplicación web estática y PWA para celebrar la llegada de 2027. Está hecha con HTML, CSS y JavaScript nativos, sin frameworks ni servidor propio, y utiliza rutas relativas para publicarse en GitHub Pages.
 
 ## Enlaces del proyecto
 
 - Repositorio: [urukaisk-maker/Del-27](https://github.com/urukaisk-maker/Del-27)
 - Aplicación publicada: [urukaisk-maker.github.io/Del-27](https://urukaisk-maker.github.io/Del-27/)
+- [Contribuir](./CONTRIBUTING.md) · [Seguridad](./SECURITY.md) · [Licencia MIT](./LICENSE)
 
 ## Funciones
 
 - Cuenta atrás en vivo hasta el 1 de enero de 2027 y celebración cuando llega el año.
 - Cuenta atrás con animación de volteo por dígito; la llegada se celebra una sola vez y queda registrada con `yaCelebrado2027`.
 - Simulación de la llegada disponible en Modo Fiesta para probar destello, confeti, fuegos y mensaje sin esperar a 2027.
+- Preuvas con cuenta final independiente del 10 al 1, opción de leer los números en letras y sin marcar la llegada como celebrada.
+- Juego opcional de las doce uvas, con ritmo Puerta del Sol (cuatro cuartos y doce campanadas), sonido sintetizado solo al iniciar expresamente y mensaje de buena suerte al completarlo.
+- Selector de ciudad para la cuenta atrás principal, avisos cuando las ciudades de los relojes entran en 2027 y accesos a Nochebuena, Año Nuevo en Tokio, Año Nuevo Chino 2027 e hitos personales.
+- Brindis sintetizado «¡Chin-chin!», mensaje y firma personalizables, rotación opcional de saludos y estilos de fuegos Clásico, Dorado, Neón y Lluvia de estrellas.
 - Campanadas sintetizadas opcionales mediante Web Audio. Permanecen apagadas hasta que se activan expresamente; no hay reproducción automática ni archivos de audio externos.
 - Relojes de Tokio, Sídney, Madrid, Londres, Nueva York y Ciudad de México.
 - Fuegos artificiales animados y Modo TV / Fiesta, con pantalla completa y bloqueo de pantalla cuando el navegador lo permite.
-- Paletas Naranja Clásico, Neón Lava y Dorado 27; en Fiesta, chispas ambientales ligeras y fuegos suaves, desactivados con `prefers-reduced-motion`.
+- Paletas Naranja Clásico, Neón Lava, Dorado 27 y Nochevieja en casa; en Fiesta, chispas ambientales ligeras y fuegos suaves, desactivados con `prefers-reduced-motion`.
 - Vistas Solo cuenta atrás y Solo audio para móvil; el salvapantallas automático muestra una vista limpia tras dos minutos sin interacción en Modo Fiesta.
 - Cuenta final visible de 10 a 1 y campanada sintetizada opcional. El sonido solo funciona después de activar expresamente las campanadas.
-- Emisoras de radio en directo con búsqueda por nombre o país, géneros, filtro de emisoras en español y favoritos. El buscador espera 350 ms antes de consultar y reutiliza en memoria las consultas ya realizadas.
-- Reproducción persistente de audio, con controles de pausa, parada y volumen, ecualizador visual CSS de diez barras e indicador «EN DIRECTO». El ecualizador responde al estado y al volumen, pero no analiza el sonido: los streams externos no siempre permiten CORS y se evita silenciarlos.
+- Emisoras de radio en directo con búsqueda por nombre o país, géneros, filtro por país, emisoras en español y favoritos. Incluye selección aleatoria, notas para favoritas, historial fechado y estilos de ecualizador CSS (barras, puntos o línea). El buscador espera 350 ms antes de consultar y reutiliza en memoria las consultas ya realizadas.
+- Reproducción persistente de audio, con controles de pausa, parada y volumen, ecualizador visual CSS de diez barras e indicador «EN DIRECTO». El ecualizador es visual CSS por compatibilidad CORS con radios externas: no analiza el sonido y así se evita silenciar streams.
 - La última emisora y hasta ocho emisoras escuchadas quedan guardadas localmente; se reanudan solo al pulsar un control. Las estadísticas locales cuentan emisoras únicas, vídeos abiertos y países; el número de deseos refleja los deseos conservados.
 - Integración con Media Session para mostrar la emisora, su país y género, y ofrecer controles de reproducción desde el sistema. Usa el logotipo HTTPS de la emisora si es válido y la carátula DEL 27 como alternativa.
 - Reconexión automática de radio limitada a tres intentos, con esperas progresivas; una reproducción estable de 30 segundos restablece el contador.
-- Búsqueda de vídeos de Internet Archive con categorías, favoritos, miniaturas con alternativa visual, paginación y filtros opcionales por idioma o año.
-- Acción Seguir viendo para el último vídeo de Internet Archive y una cola local de reproducción que permite añadir, quitar y avanzar vídeos.
+- Búsqueda de vídeos de Internet Archive con categorías, favoritos, miniaturas con alternativa visual, paginación y filtro de año. Por defecto prioriza 2022–2027, descarta material antiguo reconocible y permite ampliar explícitamente a 2020+ o a todos los años.
+- Apertura directa de identificadores y enlaces de Archive.org, etiqueta de año visible, búsqueda explícita más amplia cuando no hay resultados modernos e historial local de hasta diez vídeos recientes.
+- Acción Seguir viendo para el último vídeo de Internet Archive y una cola local de reproducción con opciones para reanudarla, avanzar y vaciarla.
 - Reproducción de enlaces o identificadores de YouTube mediante el dominio de privacidad mejorada `youtube-nocookie.com`.
+- Búsquedas sugeridas de directos y vídeos 4K recientes en YouTube, sin clave de API; sus enlaces se pueden pegar en el reproductor integrado.
 - Validación de identificadores de Archive.org y de los 11 caracteres de YouTube antes de abrir reproductores; los iframes usan una política de referencia estricta y un entorno aislado compatible con la reproducción.
 - Carrusel de hasta diez efemérides del día consultadas en Wikipedia en español, con contador, navegación y enlace seguro al artículo de cada hecho.
 - Instalación como aplicación cuando el navegador ofrece esa opción, y función para compartir el enlace.
 - Interfaz adaptable a móvil, tableta, ordenador y pantalla grande; respeta la preferencia de movimiento reducido.
+- Enlace para saltar al contenido, modo de estímulos reducidos y ajustes para contraste alto, transparencia reducida y colores forzados. El modo Sala de espera presenta la cuenta atrás y los relojes sin controles; la lectura por voz se activa únicamente al pedirla.
 - Título de pestaña contextual, vibración breve de celebración cuando está disponible y avisos discretos ante errores globales, con limitación para evitar saturación.
 - Navegación de pestañas accesible por teclado y lector de pantalla; la cuenta atrás anuncia cambios solo una vez por minuto y el reproductor modal mantiene y devuelve el foco.
 - Enlaces directos por hash a secciones, Modo Fiesta, cuenta atrás, emisoras y vídeos. Los enlaces de radio preparan la emisora, pero nunca inician el audio automáticamente.
@@ -41,20 +51,43 @@ Aplicación web estática y PWA para celebrar la llegada de 2027. Está hecha co
 - Favoritos, última emisora, historial, preferencias y estado de celebración guardados localmente cuando el modo invitado está desactivado. No se envían a un servidor de DEL 27.
 - Caché local de la aplicación y página `offline.html` cuando una navegación no puede completarse sin conexión. Las búsquedas y retransmisiones requieren conexión.
 
+## Deseos 2027
+
+La pestaña **Deseos** permite guardar deseos y propósitos con firma opcional, fecha relativa y reacciones locales (❤️, 🎉 y ✨). Los propósitos se pueden marcar como completados; al completarlos aparece confeti. Los filtros permiten buscar por autor o texto, tipo, favoritos y fecha.
+
+Una **cápsula del tiempo** puede abrirse ahora, el 1 de enero de 2027 o el 1 de enero de 2028. Antes de su fecha solo se muestran la firma y el aviso de desbloqueo. Hay un carrusel local de frases inspiradoras cuando la lista no tiene resultados y cada deseo desbloqueado se puede descargar como tarjeta SVG con la marca DEL 27.
+
+El botón **Pasar el móvil (modo invitado rápido)** abre un formulario limpio para otra persona. El modo invitado permanece activo al volver a Inicio: los cambios de esa sesión solo viven en memoria y se descartan al salir del modo o cerrar la página. Los deseos, reacciones y otros datos personales no se envían a DEL 27 ni a terceros.
+
+## Vista previa e imágenes
+
+![Vista previa social de DEL 27 en negro y naranja](./assets/og-del27.png)
+
+### Arte visual de la app
+
+| Recurso | Imagen |
+| --- | --- |
+| Carátula de respaldo para la radio | ![Carátula futurista de DEL 27 para la radio](./assets/radio-cover.png) |
+| Miniatura de respaldo para vídeos | ![Pantalla holográfica naranja de respaldo para vídeos](./assets/video-fallback.png) |
+
 ## APIs y servicios gratuitos
 
 - **Radio Browser:** búsqueda de emisoras mediante sus servidores HTTPS `de1.api.radio-browser.info`, `nl1.api.radio-browser.info` y `at1.api.radio-browser.info`. Se priorizan emisoras en español y se muestran solo streams HTTPS activos.
-- **Internet Archive:** búsqueda de vídeos en `archive.org/advancedsearch.php`, limitada a elementos del tipo `movies`. El filtro permite elegir resultados en español o de cualquier idioma y restringir por año; las páginas se cargan progresivamente.
+- **Internet Archive:** búsqueda de vídeos en `archive.org/advancedsearch.php`, limitada a elementos del tipo `movies`. El filtro inicial es **Modernos (2022–2027)**; también se puede elegir **Últimos (2024–2027)**, **2020+** o **Todos**. El rango se aplica en la consulta y se vuelve a validar antes de mostrar resultados; ampliar los años requiere pulsar el botón correspondiente. Las páginas se cargan progresivamente.
 - **Wikipedia en español:** efemérides del día mediante `es.wikipedia.org/api/rest_v1/feed/onthisday/events/`.
 - **Reproductores integrados:** `archive.org/embed/` para vídeos de Internet Archive y `www.youtube-nocookie.com/embed/` para YouTube. No requieren una clave de API.
 
 Estos servicios son externos a DEL 27 y su disponibilidad depende de sus propios servidores y de la conexión del dispositivo. Los títulos y textos recibidos se insertan como texto, y no se crea una fuente de medios Web Audio para las emisoras externas, para conservar su compatibilidad CORS. La aplicación no tiene servidor propio ni usa analítica.
 
+## Seguridad y contribuciones
+
+Las respuestas externas y el contenido introducido se incorporan al DOM como texto (`textContent`); los reproductores, identificadores y URL pasan validaciones antes de usarse. Los scripts de `js/` no generan marcado con `innerHTML`. Las imágenes usan texto alternativo decorativo vacío o etiquetas locales, y el título del reproductor de vídeo se asigna como propiedad DOM, no como HTML. Para desarrollar, reportar errores o informar de vulnerabilidades, consulta [CONTRIBUTING.md](./CONTRIBUTING.md) y [SECURITY.md](./SECURITY.md). El proyecto se distribuye bajo la [licencia MIT](./LICENSE).
+
 ## Enlaces, sincronización y datos locales
 
 La navegación admite `#/inicio`, `#/musica`, `#/videos`, `#/deseos`, `#/tv`, `#/cuenta-atras`, `#/radio/<uuid>` y `#/video/<id>`. Los enlaces copiados de vídeo incluyen un prefijo de proveedor para distinguir YouTube (`yt~`) de Internet Archive (`ia~`). Al abrir un enlace de radio se consulta la emisora y se deja preparada para que la reproducción requiera una acción expresa.
 
-El modo invitado mantiene temporalmente los cambios en memoria y evita escribirlos en `localStorage` durante la sesión. El panel permite exportar e importar el esquema JSON versionado de DEL 27; las importaciones se validan y están limitadas a 1 MB. Las pestañas abiertas sincronizan los cambios compatibles. El estado temporal del modo invitado no se guarda.
+El modo invitado mantiene temporalmente los cambios en memoria y evita escribirlos en `localStorage` durante la sesión. Al salir, los cambios temporales se descartan. El panel permite exportar e importar el esquema JSON v5 de DEL 27; las importaciones se validan y están limitadas a 1 MB. Se guardan localmente, entre otros datos, los favoritos, los deseos estructurados, los hitos personales, los ajustes de celebración, la última emisora, sus notas, la cola de vídeos y un historial de hasta diez vídeos vistos. Las pestañas abiertas sincronizan los cambios compatibles mediante `BroadcastChannel`. El estado temporal del modo invitado no se guarda.
 
 Al recibir un enlace mediante la función Compartir del sistema, DEL 27 busca enlaces de vídeo admitidos en el contenido compartido, abre el reproductor dentro de Vídeos y elimina los parámetros recibidos de la barra de direcciones.
 
@@ -95,6 +128,8 @@ La aplicación utiliza rutas relativas (`./`) para funcionar tanto en un dominio
 
 El manifiesto incluye accesos directos a Inicio, Música en directo, Vídeos y Modo Fiesta. El trabajador de servicio usa caché primero para los recursos locales, stale-while-revalidate para las respuestas JSON de las APIs indicadas y no intercepta los streams de audio ni los reproductores de vídeo. Cuando hay una versión nueva esperando, se ofrece el botón **Nueva versión disponible → Recargar**; la aplicación solo activa esa versión tras la confirmación.
 
+![Icono PWA de DEL 27 en formato 192 × 192](./assets/icon-192.png)
+
 La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `.well-known/security.txt` para informar sobre seguridad y `.nojekyll` para que GitHub Pages sirva los archivos tal cual.
 
 ## Estructura
@@ -104,10 +139,12 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `.w
 - `js/app.js`: navegación, cuenta atrás, relojes, fuegos, Modo Fiesta, carrusel de efemérides y funciones PWA.
 - `js/musica.js`: búsqueda con espera y caché en memoria, reproducción, historial local e intentos limitados de reconexión.
 - `js/videos.js`: búsqueda en Internet Archive, miniaturas, filtros, paginación y validación de los reproductores.
-- `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas y exportación/importación de datos.
-- `sw.js`: caché `del-27-v12`, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas, deseos, hitos, cola e historial y exportación/importación de datos.
+- `sw.js`: caché `del-27-v18`, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
-- `robots.txt`, `sitemap.xml` y `.well-known/security.txt`: directivas de indexación, mapa del sitio y política de seguridad.
+- `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
+- `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.
+- `.github/`: formularios de issues, plantilla de pull request y responsable del código.
 - `.nojekyll`: indica a GitHub Pages que publique los archivos estáticos directamente.
 - `CHANGELOG.md`: historial de versiones del trabajador de servicio y funciones.
 - `manifest.json`: metadatos de instalación, iconos, accesos directos y recepción de vídeos compartidos.

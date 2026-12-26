@@ -1,45 +1,130 @@
-# Registro de cambios — DEL 27
+# Changelog
 
-## v12 — Nochevieja Pro
+Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las fechas corresponden a las publicaciones del proyecto.
 
-- Añadidas las paletas Naranja Clásico, Neón Lava y Dorado 27, con migración automática desde los nombres de tema anteriores.
-- Añadidos Solo cuenta atrás, Solo audio para móvil y salvapantallas tras dos minutos sin interacción en Modo Fiesta.
-- Añadidos dígitos gigantes 10..1 y campanada sintetizada opcional; todos los efectos respetan `prefers-reduced-motion`.
-- Añadidos ajustes persistentes para el salvapantallas y Wake Lock, además de estadísticas locales reiniciables.
-- Añadido ecualizador CSS de diez barras vinculado al volumen y al estado de reproducción, sin analizar streams externos.
-- Añadidos Seguir viendo y cola de vídeos de Internet Archive; ampliada la exportación con estadísticas y cola, conservando la importación del esquema anterior.
-- Actualizada la caché del service worker a `del-27-v12`.
-- No se añadió QR: el entorno disponible no permitió verificar un escaneo real y se evitó presentar un código no comprobado.
+## [Unreleased]
 
-## v11 — Enlaces, sincronización y privacidad
+### Añadido
 
-- Añadida navegación por enlaces hash para secciones, Modo Fiesta, cuenta atrás, emisoras y vídeos; las emisoras se preparan sin reproducción automática.
-- Añadida sincronización validada entre pestañas para favoritos, ajustes, celebración, deseos y estado de reproducción.
-- Añadida recepción de vídeos compartidos mediante Share Target y botón para copiar enlaces directos de emisoras y vídeos.
-- Añadido temporizador de radio con cuenta atrás y opciones de 15, 30 y 60 minutos.
-- Añadido panel accesible de Ajustes / Sobre DEL 27 con modo invitado, selector de tema, exportación e importación JSON con esquema validado y límite de 1 MB.
-- Corregido el título de la cuenta atrás al llegar a 2027; actualizada la caché del service worker a `del-27-v11`.
+- Licencia MIT, guía de contribución, política de seguridad, plantillas de issues y pull requests, y archivo CODEOWNERS.
+- Documentación de las claves, tipos y versión de exportación del estado local.
 
-## v10 — Mejoras rápidas
+### Seguridad
 
-- Añadidos controles de reproducir, pausar y detener con Media Session, metadatos localizados de emisora y título dinámico de pestaña.
-- Añadida vibración breve al celebrar, respetando `prefers-reduced-motion`.
-- Añadidos preconnect, dns-prefetch, `robots.txt`, `sitemap.xml` y `.well-known/security.txt`.
-- Añadida página local `offline.html`, incluida en la caché para fallos de navegación sin conexión.
-- Añadidos avisos globales limitados para errores y rechazos de promesas, sin telemetría.
-- Añadido `.nojekyll`; actualizado el service worker a `del-27-v10`.
+- Auditoría de inserciones: el texto externo se representa como texto, se limpian caracteres de control en títulos/eventos y no se usa `innerHTML` en los módulos.
+- Caché del service worker a `del-27-v18` para publicar las correcciones de sanitización.
 
-## v9 — Recursos visuales
+## [v17] - 2026-12-26
 
-- Añadidos el fondo de cabecera, carátula de radio, miniatura de respaldo y emblema sin conexión en SVG.
-- Generadas las versiones PNG de cabecera, carátula, miniatura y vista previa social.
-- Conectadas las ilustraciones al mini-reproductor y a los resultados de vídeo.
+### Añadido
 
-## v8 — Estado local por módulos
+- Filtro de país, selección aleatoria, notas locales para favoritas, historial fechado y estilos CSS del ecualizador.
+- Enlace para saltar al contenido, preferencias de contraste y transparencia, modo de estímulos reducidos, aviso de invitado y pantalla encendida, sala de espera para TV y lectura de cuenta atrás a petición.
+- Paleta Nochevieja en casa, ahorro de datos para miniaturas, distintivo de días en la aplicación y `humans.txt`.
 
-- Centralizado el acceso validado al almacenamiento local y migrados los scripts de la aplicación a módulos ES.
+### Cambiado
 
-## v7 — Estrategias PWA
+- Fundidos de volumen al cambiar de emisora y al apagar con temporizador, además de ducking opcional durante campanadas y brindis; los streams no se conectan a Web Audio.
+- Esquema de exportación/importación a JSON v5, con compatibilidad para versiones anteriores.
+- Caché del service worker a `del-27-v17` y metadatos PWA/SEO.
 
-- Incorporadas estrategias diferenciadas para recursos locales, APIs JSON y medios externos.
-- Añadida la actualización controlada del service worker y los metadatos principales de instalación y publicación.
+## [v16] - 2026-12-26
+
+### Corregido
+
+- Actualización inmediata del hito principal al cambiar la ciudad de Nochevieja.
+
+## [v15] - 2026-12-26
+
+### Añadido
+
+- Juego opcional de las doce uvas, tempo Puerta del Sol, preuvas y brindis sintetizado; el audio solo se inicia tras una acción expresa.
+- Selector de ciudad, avisos de Año Nuevo en los relojes, hitos rápidos y personales, mensajes y firmas personalizados, saludos multilingües opcionales y cuatro estilos de fuegos.
+- Deseos con firma, fecha, propósitos completables, cápsulas del tiempo, reacciones sincronizadas, filtros, favoritos y tarjetas SVG descargables.
+- Flujo de invitado rápido y limpieza de cambios temporales al salir del Modo Invitado.
+
+### Cambiado
+
+- Esquema de exportación/importación a JSON v4, compatible con versiones anteriores; caché a `del-27-v15`.
+
+## [v14] - 2026-12-26
+
+### Añadido
+
+- Vídeos modernos de Internet Archive con filtro de años, descarte de material antiguo y ampliación explícita de resultados.
+- Año visible, miniaturas con skeleton, apertura directa, historial de hasta diez vídeos, cola y búsquedas sugeridas de YouTube.
+
+### Cambiado
+
+- Esquema de datos exportables a JSON v3 y caché a `del-27-v14`.
+
+## [v13] - 2026-12-26
+
+### Añadido
+
+- Auto-ocultado de navegación y mini-reproductor al desplazarse, sin interrumpir la música y respetando los modos especiales.
+- Cierre de modales al desplazarse fuera de su contenido, manteniendo el desplazamiento dentro del modal.
+
+### Cambiado
+
+- Caché del service worker a `del-27-v13`.
+
+## [v12] - 2026-12-26
+
+### Añadido
+
+- Paletas Naranja Clásico, Neón Lava y Dorado 27, Solo cuenta atrás, Solo audio móvil, salvapantallas y estadísticas locales.
+- Dígitos gigantes 10..1 y campanada sintetizada opcional, respetando `prefers-reduced-motion`.
+- Ecualizador CSS vinculado al volumen y estado de reproducción, Seguir viendo y cola de vídeos.
+
+### Cambiado
+
+- Exportación con estadísticas y cola; caché del service worker a `del-27-v12`.
+
+## [v11] - 2026-12-26
+
+### Añadido
+
+- Navegación por hash, sincronización entre pestañas, Share Target y enlaces directos de emisoras y vídeos.
+- Temporizador de apagado de radio y panel de Ajustes / Sobre DEL 27 con Modo invitado, exportación e importación JSON validadas.
+
+### Corregido
+
+- Título de la cuenta atrás al llegar a 2027.
+
+### Cambiado
+
+- Caché del service worker a `del-27-v11`.
+
+## [v10] - 2026-12-26
+
+### Añadido
+
+- Media Session, título de pestaña dinámico, vibración respetuosa con movimiento reducido y avisos globales limitados sin telemetría.
+- Recursos SEO/PWA, `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y página local `offline.html`.
+
+### Cambiado
+
+- Caché del service worker a `del-27-v10`.
+
+## [v9] - 2026-12-26
+
+### Añadido
+
+- Ilustraciones SVG originales para cabecera, radio, vídeos y modo sin conexión; versiones PNG para los formatos que las requieren.
+
+### Cambiado
+
+- Carátula del mini-reproductor y miniatura alternativa integradas en la interfaz.
+
+## [v8] - 2026-12-26
+
+### Añadido
+
+- Almacenamiento local centralizado y validado, y migración de scripts a módulos ES.
+
+## [v7] - 2026-12-26
+
+### Añadido
+
+- Estrategias PWA para recursos locales, APIs JSON y medios externos, actualización controlada del service worker y metadatos de instalación/publicación.
