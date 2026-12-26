@@ -1,3 +1,12 @@
+import {
+  getLastStation,
+  getRadioHistory,
+  hasFavorite,
+  listFavorites,
+  saveRadioPlayback,
+  toggleFavorite
+} from "./state.js";
+
 const RADIO_SERVERS = [
   "https://de1.api.radio-browser.info",
   "https://nl1.api.radio-browser.info",
@@ -17,13 +26,31 @@ const playToggle = document.getElementById("player-play-toggle");
 const stopButton = document.getElementById("player-stop");
 const volumeControl = document.getElementById("player-volume");
 const audioEqualizer = document.getElementById("audio-equalizer");
+const radioLiveIndicator = document.getElementById("radio-live-indicator");
+const lastStationName = document.getElementById("last-station-name");
+const resumeLastStationButton = document.getElementById("resume-last-station");
+const radioHistory = document.getElementById("radio-history");
+const radioHistoryList = document.getElementById("radio-history-list");
 const countryNames = new Intl.DisplayNames(["es"], { type: "region" });
+const stationResultsCache = new Map();
+const MAX_RECENT_STATIONS = 8;
+const MAX_RECONNECT_ATTEMPTS = 3;
 let selectedGenre = "electronic";
 let spanishOnly = true;
 let radioFavoritesOnly = false;
 let selectedStation = null;
 let requestController = null;
 let searchTimer = 0;
+let lastPlayedStation = getLastStation();
+let recentStations = getRadioHistory();
+let automaticReconnect = false;
+let reconnectAttempts = 0;
+let reconnectTimer = 0;
+let stalledTimer = 0;
+let stablePlaybackTimer = 0;
+let reconnectExhausted = false;
+
+if (lastPlayedStation) selectedStation = { station: lastPlayedStation, stationIndex: -1 };
 
 function setRadioStatus(message, state = "") {
   radioStatus.textContent = message;
@@ -42,6 +69,87 @@ function setPlayerStatus(message, state = "") {
   playerStatus.dataset.state = state;
 }
 
+function cleanStationText(value, fallback, limit) {
+  return typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, limit) || fallback
+    : fallback;
+}
+
+function getHttpsStream(station) {
+  if (!station || typeof station.url_resolved !== "string") return "";
+  try {
+    const stream = new URL(station.url_resolved.trim());
+    if (stream.protocol !== "https:" || stream.username || stream.password || !stream.hostname) return "";
+    return stream.href;
+  } catch {
+    return "";
+  }
+}
+
+function normalizeStationRecord(station) {
+  const stream = getHttpsStream(station);
+  if (!stream) return null;
+  const stationuuid = typeof station.stationuuid === "string"
+    ? station.stationuuid.trim().slice(0, 128)
+    : "";
+  const countrycode = typeof station.countrycode === "string" &&
+    /^[a-z]{2}$/i.test(station.countrycode.trim())
+    ? station.countrycode.trim().toUpperCase()
+    : "";
+  const language = Array.isArray(station.language)
+    ? cleanStationText(station.language.join(", "), "", 100)
+    : cleanStationText(station.language, "", 100);
+  const votes = Number(station.votes);
+  return {
+    stationuuid: stationuuid || stream,
+    name: cleanStationText(station.name, "Emisora sin nombre", 240),
+    countrycode,
+    language,
+    url_resolved: stream,
+    votes: Number.isFinite(votes) ? Math.max(0, votes) : 0,
+    lastcheckok: 1
+  };
+}
+
+function renderLastStation() {
+  if (!lastPlayedStation) {
+    lastStationName.textContent = "Aún no has escuchado ninguna emisora.";
+    resumeLastStationButton.disabled = true;
+    return;
+  }
+  lastStationName.textContent = `${lastPlayedStation.name} · ${getCountryLabel(lastPlayedStation)}`;
+  resumeLastStationButton.disabled = false;
+}
+
+function renderRecentStations() {
+  radioHistoryList.replaceChildren();
+  radioHistory.hidden = recentStations.length === 0;
+  for (const station of recentStations) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.className = "radio-history-button";
+    button.type = "button";
+    button.textContent = `${station.name} · ${getCountryLabel(station)}`;
+    button.setAttribute("aria-label", `Reproducir ${station.name}`);
+    button.addEventListener("click", () => playStation(station, -1));
+    item.append(button);
+    radioHistoryList.append(item);
+  }
+}
+
+function savePlayedStation(station) {
+  const normalized = normalizeStationRecord(station);
+  if (!normalized) return;
+  lastPlayedStation = normalized;
+  recentStations = [
+    normalized,
+    ...recentStations.filter((entry) => entry.stationuuid !== normalized.stationuuid)
+  ].slice(0, MAX_RECENT_STATIONS);
+  saveRadioPlayback(lastPlayedStation, recentStations);
+  renderLastStation();
+  renderRecentStations();
+}
+
 function createStationParams() {
   const params = new URLSearchParams({
     limit: "60",
@@ -54,6 +162,9 @@ function createStationParams() {
 }
 
 async function requestStations(path, signal) {
+  if (signal.aborted) throw new DOMException("Solicitud cancelada", "AbortError");
+  if (stationResultsCache.has(path)) return stationResultsCache.get(path);
+
   let lastHttpStatus = 0;
   for (const server of RADIO_SERVERS) {
     if (signal.aborted) throw new DOMException("Solicitud cancelada", "AbortError");
@@ -72,6 +183,10 @@ async function requestStations(path, signal) {
       }
       const stations = await response.json();
       if (!Array.isArray(stations)) throw new Error("La respuesta de Radio Browser no tiene el formato esperado.");
+      stationResultsCache.set(path, stations);
+      if (stationResultsCache.size > 40) {
+        stationResultsCache.delete(stationResultsCache.keys().next().value);
+      }
       return stations;
     } catch (error) {
       if (signal.aborted) throw new DOMException("Solicitud cancelada", "AbortError");
@@ -92,11 +207,6 @@ function createStationQuery({ name, country }) {
   return `/json/stations/search?${params}`;
 }
 
-function getHttpsStream(station) {
-  const streamUrl = typeof station.url_resolved === "string" ? station.url_resolved.trim() : "";
-  return streamUrl.startsWith("https://") ? streamUrl : "";
-}
-
 function getCountryLabel(station) {
   const countryCode = typeof station.countrycode === "string"
     ? station.countrycode.trim().toUpperCase()
@@ -109,7 +219,8 @@ function getCountryLabel(station) {
 }
 
 function stationFavoriteId(station) {
-  return station.stationuuid || getHttpsStream(station);
+  const identifier = typeof station.stationuuid === "string" ? station.stationuuid.trim().slice(0, 128) : "";
+  return identifier || getHttpsStream(station);
 }
 
 function isSpanishStation(station) {
@@ -122,9 +233,11 @@ function isSpanishStation(station) {
 function getActiveHttpsStations(stations) {
   const unique = new Map();
   for (const station of stations) {
-    if (station.lastcheckok !== 1 || !getHttpsStream(station)) continue;
-    const key = station.stationuuid || `${station.name}|${station.url_resolved}`;
-    if (!unique.has(key)) unique.set(key, station);
+    if (!station || typeof station !== "object" || station.lastcheckok !== 1) continue;
+    const normalized = normalizeStationRecord(station);
+    if (normalized && !unique.has(normalized.stationuuid)) {
+      unique.set(normalized.stationuuid, normalized);
+    }
   }
   return Array.from(unique.values()).sort((a, b) => Number(b.votes) - Number(a.votes));
 }
@@ -134,13 +247,14 @@ function renderStations(stations) {
   for (const [index, station] of stations.entries()) {
     const item = document.createElement("li");
     item.className = "station-item";
+    const stationName = cleanStationText(station.name, "Emisora sin nombre", 240);
 
     const info = document.createElement("div");
     info.className = "station-info";
 
     const name = document.createElement("span");
     name.className = "station-name";
-    name.textContent = station.name || "Emisora sin nombre";
+    name.textContent = stationName;
 
     const country = document.createElement("span");
     country.className = "station-country";
@@ -156,16 +270,17 @@ function renderStations(stations) {
     favoriteButton.className = "favorite-toggle";
     favoriteButton.type = "button";
     favoriteButton.addEventListener("click", () => {
-      const isFavorite = window.del27Favorites.toggle("stations", favoriteId, {
+      const isFavorite = toggleFavorite("stations", favoriteId, {
         stationuuid: station.stationuuid || favoriteId,
-        name: String(station.name || "Emisora sin nombre").slice(0, 240),
+        name: stationName,
         countrycode: String(station.countrycode || "").slice(0, 2),
         language: String(station.language || (spanishOnly ? "Spanish" : "")).slice(0, 100),
         url_resolved: getHttpsStream(station),
         votes: Number(station.votes) || 0,
         lastcheckok: 1
       });
-      showToast(isFavorite ? "Emisora añadida a favoritos." : "Emisora retirada de favoritos.");
+      if (isFavorite === null) return;
+      window.showToast(isFavorite ? "Emisora añadida a favoritos." : "Emisora retirada de favoritos.");
       if (radioFavoritesOnly) loadStations();
       else updateStationFavoriteButton(favoriteButton, favoriteId);
     });
@@ -175,7 +290,7 @@ function renderStations(stations) {
     playButton.className = "button button-primary station-play";
     playButton.type = "button";
     playButton.textContent = "Escuchar";
-    playButton.setAttribute("aria-label", `Escuchar ${station.name || "emisora sin nombre"}`);
+    playButton.setAttribute("aria-label", `Escuchar ${stationName}`);
     playButton.addEventListener("click", () => playStation(station, index));
 
     item.append(info, votes, favoriteButton, playButton);
@@ -184,7 +299,7 @@ function renderStations(stations) {
 }
 
 function updateStationFavoriteButton(button, favoriteId) {
-  const favorite = window.del27Favorites.has("stations", favoriteId);
+  const favorite = hasFavorite("stations", favoriteId);
   button.textContent = favorite ? "★" : "☆";
   button.classList.toggle("is-favorite", favorite);
   button.setAttribute("aria-pressed", String(favorite));
@@ -201,10 +316,14 @@ async function loadStations() {
     "loading"
   );
 
-  const query = stationSearch.value.trim().slice(0, 100);
+  const query = stationSearch.value
+    .normalize("NFC")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, 100);
   if (radioFavoritesOnly) {
     const normalizedQuery = query.toLocaleLowerCase("es");
-    const stations = getActiveHttpsStations(window.del27Favorites.list("stations"))
+    const stations = getActiveHttpsStations(listFavorites("stations"))
       .filter((station) => !spanishOnly || isSpanishStation(station))
       .filter((station) =>
         !normalizedQuery ||
@@ -271,33 +390,88 @@ function markPlayingStation(stationIndex) {
   }
 }
 
-async function startPlayback() {
+function setLiveIndicator(isLive) {
+  radioLiveIndicator.hidden = !isLive;
+}
+
+function clearReconnectTimers() {
+  window.clearTimeout(reconnectTimer);
+  window.clearTimeout(stalledTimer);
+  window.clearTimeout(stablePlaybackTimer);
+  reconnectTimer = 0;
+  stalledTimer = 0;
+  stablePlaybackTimer = 0;
+}
+
+function scheduleReconnect() {
+  if (!automaticReconnect || !selectedStation || reconnectTimer) return;
+  window.clearTimeout(stalledTimer);
+  stalledTimer = 0;
+  window.clearTimeout(stablePlaybackTimer);
+  stablePlaybackTimer = 0;
+  if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    if (!reconnectExhausted) {
+      setPlayerStatus("No se pudo reconectar tras tres intentos. Pulsa reproducir para volver a intentarlo.", "error");
+      reconnectExhausted = true;
+    }
+    return;
+  }
+
+  reconnectAttempts += 1;
+  const delay = 1000 * 2 ** (reconnectAttempts - 1);
+  setPlayerStatus(
+    `Se perdió la conexión. Reintento ${reconnectAttempts} de ${MAX_RECONNECT_ATTEMPTS} en ${delay / 1000} s…`,
+    "loading"
+  );
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = 0;
+    if (automaticReconnect) void startPlayback(true);
+  }, delay);
+}
+
+async function startPlayback(isRetry = false) {
   if (!selectedStation) {
     setPlayerStatus("Elige una emisora para empezar.");
     return;
   }
-  setPlayerStatus("Conectando con la emisora…", "loading");
+  if (!isRetry) {
+    clearReconnectTimers();
+    reconnectAttempts = 0;
+    reconnectExhausted = false;
+    automaticReconnect = true;
+  }
+  const streamUrl = getHttpsStream(selectedStation.station);
+  if (!streamUrl) {
+    automaticReconnect = false;
+    setPlayerStatus("Esta emisora no ofrece una dirección HTTPS segura de audio.", "error");
+    return;
+  }
+  if (audioPlayer.src !== streamUrl || isRetry || audioPlayer.error) {
+    audioPlayer.src = streamUrl;
+    audioPlayer.load();
+  }
+  setLiveIndicator(false);
+  setPlayerStatus(isRetry ? "Intentando reconectar con la emisora…" : "Conectando con la emisora…", "loading");
   try {
     await audioPlayer.play();
   } catch {
-    setPlayerStatus("No se pudo iniciar esta emisora. Prueba otra.", "error");
+    setPlayerStatus("No se pudo iniciar esta emisora.", "error");
+    scheduleReconnect();
   }
 }
 
 function playStation(station, stationIndex) {
-  const streamUrl = getHttpsStream(station);
-  if (!streamUrl) {
+  const safeStation = normalizeStationRecord(station);
+  if (!safeStation) {
     setPlayerStatus("Esta emisora no ofrece una dirección HTTPS segura de audio.", "error");
     return;
   }
-  selectedStation = { station, stationIndex };
-  audioPlayer.src = streamUrl;
-  audioPlayer.load();
-  nowPlaying.textContent = station.name || "Emisora sin nombre";
+  selectedStation = { station: safeStation, stationIndex };
+  nowPlaying.textContent = safeStation.name;
   setPlayerStatus("Conectando con la emisora…", "loading");
   updatePlayerButtons();
   markPlayingStation(stationIndex);
-  startPlayback();
+  void startPlayback();
 }
 
 stationSearchForm.addEventListener("submit", (event) => {
@@ -335,16 +509,29 @@ radioFavoritesFilter.addEventListener("click", () => {
 
 playToggle.addEventListener("click", () => {
   if (audioPlayer.paused) startPlayback();
-  else audioPlayer.pause();
+  else {
+    automaticReconnect = false;
+    clearReconnectTimers();
+    audioPlayer.pause();
+  }
+});
+
+resumeLastStationButton.addEventListener("click", () => {
+  if (lastPlayedStation) playStation(lastPlayedStation, -1);
 });
 
 stopButton.addEventListener("click", () => {
+  automaticReconnect = false;
+  clearReconnectTimers();
+  reconnectAttempts = 0;
+  reconnectExhausted = false;
   audioPlayer.pause();
   audioPlayer.removeAttribute("src");
   audioPlayer.load();
   selectedStation = null;
   nowPlaying.textContent = "Sin emisora seleccionada";
   setPlayerStatus("Reproducción detenida.");
+  setLiveIndicator(false);
   updatePlayerButtons();
   markPlayingStation(-1);
 });
@@ -356,29 +543,67 @@ volumeControl.addEventListener("input", () => {
 audioPlayer.volume = Number(volumeControl.value);
 audioPlayer.addEventListener("loadstart", () => {
   audioEqualizer.classList.remove("is-active");
+  setLiveIndicator(false);
   if (selectedStation) setPlayerStatus("Conectando con la emisora…", "loading");
 });
 audioPlayer.addEventListener("waiting", () => {
   audioEqualizer.classList.remove("is-active");
+  setLiveIndicator(false);
   if (selectedStation) setPlayerStatus("Cargando audio…", "loading");
 });
+audioPlayer.addEventListener("stalled", () => {
+  if (!automaticReconnect || !selectedStation || stalledTimer) return;
+  stalledTimer = window.setTimeout(() => {
+    stalledTimer = 0;
+    if (automaticReconnect && !audioPlayer.paused) scheduleReconnect();
+  }, 12000);
+});
 audioPlayer.addEventListener("playing", () => {
+  window.clearTimeout(stalledTimer);
+  stalledTimer = 0;
+  window.clearTimeout(stablePlaybackTimer);
   audioEqualizer.classList.add("is-active");
+  setLiveIndicator(true);
   setPlayerStatus("En emisión");
   updatePlayerButtons();
-  if (selectedStation) markPlayingStation(selectedStation.stationIndex);
+  if (selectedStation) {
+    markPlayingStation(selectedStation.stationIndex);
+    savePlayedStation(selectedStation.station);
+  }
+  stablePlaybackTimer = window.setTimeout(() => {
+    if (!audioPlayer.paused) {
+      reconnectAttempts = 0;
+      reconnectExhausted = false;
+    }
+  }, 30000);
 });
 audioPlayer.addEventListener("pause", () => {
   audioEqualizer.classList.remove("is-active");
-  if (selectedStation) setPlayerStatus("En pausa");
+  setLiveIndicator(false);
+  if (selectedStation && !automaticReconnect) setPlayerStatus("En pausa");
   updatePlayerButtons();
   if (selectedStation) markPlayingStation(selectedStation.stationIndex);
 });
 audioPlayer.addEventListener("error", () => {
   audioEqualizer.classList.remove("is-active");
-  if (selectedStation) setPlayerStatus("La emisora no responde o el formato no es compatible.", "error");
+  setLiveIndicator(false);
+  if (selectedStation) {
+    setPlayerStatus("La emisora no responde o el formato no es compatible.", "error");
+    scheduleReconnect();
+  }
   updatePlayerButtons();
   if (selectedStation) markPlayingStation(selectedStation.stationIndex);
 });
+audioPlayer.addEventListener("ended", () => {
+  if (selectedStation) scheduleReconnect();
+});
+
+renderLastStation();
+renderRecentStations();
+if (lastPlayedStation) {
+  nowPlaying.textContent = lastPlayedStation.name;
+  setPlayerStatus("Última emisora guardada. Pulsa reproducir para reanudarla.");
+}
+updatePlayerButtons();
 
 loadStations();

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="42%" r="65%">
+      <stop offset="0" stop-color="#ff6a00" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#08080a" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse">
+      <path d="M42 0H0V42" fill="none" stroke="#ff6a00" stroke-opacity=".12" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect width="1200" height="630" fill="#08080a"/>
+  <rect width="1200" height="630" fill="url(#grid)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <rect x="28" y="28" width="1144" height="574" rx="40" fill="none" stroke="#ff6a00" stroke-opacity=".78" stroke-width="3"/>
+  <rect x="90" y="185" width="240" height="240" rx="38" fill="#08080a" stroke="#ff6a00" stroke-width="8"/>
+  <text x="210" y="350" fill="#ff6a00" font-family="DejaVu Sans, sans-serif" font-size="126" font-weight="800" text-anchor="middle">27</text>
+  <text x="400" y="315" fill="#fff3e8" font-family="DejaVu Sans, sans-serif" font-size="61" font-weight="700">DEL 27 — Urukais KLick</text>
+  <path d="M402 355H1085" stroke="#ff6a00" stroke-width="5"/>
+  <text x="405" y="415" fill="#ff9a2f" font-family="DejaVu Sans, sans-serif" font-size="31" letter-spacing="4">BIENVENIDA 2027</text>
+</svg>

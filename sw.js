@@ -1,93 +1,107 @@
-const CACHE_NAME = "del-27-v6";
+const CACHE_NAME = "del-27-v8";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./manifest.json",
   "./css/styles.css",
+  "./js/state.js",
   "./js/app.js",
   "./js/musica.js",
   "./js/videos.js",
-  "./assets/icon.svg"
+  "./assets/icon.svg",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png",
+  "./assets/apple-touch-icon.png",
+  "./assets/og-del27.png"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
   );
-  self.skipWaiting();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) =>
-      Promise.all(
-        cacheNames
-          .filter((cacheName) => cacheName !== CACHE_NAME)
-          .map((cacheName) => caches.delete(cacheName))
-      )
-    )
-  );
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const cacheNames = await caches.keys();
+    await Promise.all(
+      cacheNames
+        .filter((cacheName) => cacheName.startsWith("del-27-") && cacheName !== CACHE_NAME)
+        .map((cacheName) => caches.delete(cacheName))
+    );
+    await self.clients.claim();
+  })());
 });
+
+function isManagedJsonApi(url) {
+  const hostname = url.hostname.toLowerCase();
+  if (hostname.endsWith(".api.radio-browser.info") && url.pathname.startsWith("/json/")) {
+    return true;
+  }
+  if (hostname === "archive.org" && url.pathname === "/advancedsearch.php" && url.searchParams.get("output") === "json") {
+    return true;
+  }
+  return hostname === "es.wikipedia.org" &&
+    /^\/api\/rest_v1\/feed\/onthisday\/events\/\d{2}\/\d{2}$/.test(url.pathname);
+}
+
+function isVideoEmbed(url) {
+  return (
+    url.hostname === "archive.org" && url.pathname.startsWith("/embed/") ||
+    url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/")
+  );
+}
+
+async function cacheFirstLocal(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const scopeUrl = new URL(self.registration.scope);
+  const cacheKey = request.mode === "navigate"
+    ? new Request(scopeUrl.href)
+    : request;
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const response = await fetch(request);
+  if (response.ok) await cache.put(cacheKey, response.clone());
+  return response;
+}
+
+async function staleWhileRevalidate(request, event) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) {
+    const refresh = fetch(request).then((response) => {
+      if (response.ok) return cache.put(request, response.clone());
+      return undefined;
+    });
+    event.waitUntil(refresh.then(() => undefined, () => undefined));
+    return cached;
+  }
+
+  const response = await fetch(request);
+  if (response.ok) await cache.put(request, response.clone());
+  return response;
+}
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
 
   const requestUrl = new URL(request.url);
-  if (requestUrl.origin !== self.location.origin) {
-    const acceptsJson = request.headers.get("accept")?.includes("application/json");
-    if (requestUrl.pathname.includes("/api/") || acceptsJson) {
-      event.respondWith(
-        fetch(request)
-          .then((response) => {
-            if (response.ok) {
-              event.waitUntil(
-                caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()))
-              );
-            }
-            return response;
-          })
-          .catch(async () => {
-            const cached = await caches.match(request);
-            if (cached) return cached;
-            return Response.error();
-          })
-      );
+  if (requestUrl.origin === self.location.origin) {
+    const scopeUrl = new URL(self.registration.scope);
+    if (requestUrl.pathname.startsWith(scopeUrl.pathname)) {
+      event.respondWith(cacheFirstLocal(request));
     }
     return;
   }
 
-  if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            event.waitUntil(
-              caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", response.clone()))
-            );
-          }
-          return response;
-        })
-        .catch(async () => {
-          const cached = await caches.match(request);
-          return cached || caches.match("./index.html");
-        })
-    );
-    return;
+  if (request.destination === "audio" || isVideoEmbed(requestUrl)) return;
+  if (isManagedJsonApi(requestUrl)) {
+    event.respondWith(staleWhileRevalidate(request, event));
   }
-
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((response) => {
-        if (response.ok) {
-          event.waitUntil(
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()))
-          );
-        }
-        return response;
-      });
-    })
-  );
 });

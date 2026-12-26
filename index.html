@@ -4,18 +4,52 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ff6a00">
-    <meta name="description" content="Cuenta atrás, relojes del mundo y celebración para dar la bienvenida a 2027.">
+    <meta name="description" content="Celebra la llegada de 2027 con cuenta atrás, relojes del mundo, radio en directo, vídeos gratuitos y Modo Fiesta.">
     <meta name="author" content="Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
     <meta property="og:title" content="DEL 27 — Bienvenida 2027 | Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
-    <meta property="og:description" content="Manuel Casimiro Carrasco — Urukais KLick — urukais.com. Una celebración para dar la bienvenida a 2027.">
+    <meta property="og:description" content="Celebra el cambio de año con DEL 27: cuenta atrás, música y relojes del mundo. Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
     <meta property="og:locale" content="es_ES">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://urukaisk-maker.github.io/Del-27/">
+    <meta property="og:image" content="https://urukaisk-maker.github.io/Del-27/assets/og-del27.png">
+    <meta property="og:image:type" content="image/png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="DEL 27 — Urukais KLick, bienvenida a 2027 en negro y naranja">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="DEL 27 — Bienvenida 2027 | Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
+    <meta name="twitter:description" content="Celebra la llegada de 2027 con cuenta atrás, música y relojes del mundo. Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
+    <meta name="twitter:image" content="https://urukaisk-maker.github.io/Del-27/assets/og-del27.png">
     <title>DEL 27 — Bienvenida 2027</title>
+    <link rel="canonical" href="https://urukaisk-maker.github.io/Del-27/">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+    <link rel="icon" href="./assets/icon-192.png" sizes="192x192" type="image/png">
+    <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180">
     <link rel="stylesheet" href="./css/styles.css">
-    <script src="./js/app.js" defer></script>
-    <script src="./js/musica.js" defer></script>
-    <script src="./js/videos.js" defer></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "name": "Llegada de 2027 — DEL 27",
+        "description": "Celebración virtual para dar la bienvenida al año 2027.",
+        "startDate": "2027-01-01T00:00:00+01:00",
+        "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
+        "location": {
+          "@type": "VirtualLocation",
+          "url": "https://urukaisk-maker.github.io/Del-27/"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Urukais KLick",
+          "url": "https://urukais.com"
+        },
+        "url": "https://urukaisk-maker.github.io/Del-27/"
+      }
+    </script>
+    <script type="module" src="./js/app.js"></script>
+    <script type="module" src="./js/musica.js"></script>
+    <script type="module" src="./js/videos.js"></script>
   </head>
   <body>
     <canvas class="fireworks" id="fireworks" aria-hidden="true"></canvas>
@@ -28,12 +62,19 @@
         <p class="header-note">UNA NUEVA VUELTA AL SOL</p>
         <div class="header-actions">
           <button class="header-action" id="tv-mode-toggle" type="button" aria-pressed="false">Modo TV / Fiesta</button>
+          <button class="header-action" id="chime-toggle" type="button" aria-pressed="false" aria-label="Activar campanadas">Activar campanadas</button>
+          <button class="header-action party-simulate" id="simulate-arrival" type="button">Simular llegada de 2027</button>
           <button class="header-action" id="share-app" type="button">Compartir</button>
           <button class="header-action" id="install-app" type="button" hidden>Instalar App</button>
         </div>
       </header>
 
-      <nav class="main-nav" aria-label="Secciones principales" role="tablist">
+      <aside class="update-banner" id="update-banner" role="status" aria-live="polite" hidden>
+        <span>Nueva versión disponible</span>
+        <button class="update-button" id="update-reload" type="button">→ Recargar</button>
+      </aside>
+
+      <nav class="main-nav" aria-label="Secciones principales" aria-orientation="horizontal" role="tablist">
         <button class="nav-tab is-active" id="tab-inicio" type="button" role="tab" aria-selected="true" aria-controls="panel-inicio" tabindex="0" data-tab="inicio">Inicio</button>
         <button class="nav-tab" id="tab-musica" type="button" role="tab" aria-selected="false" aria-controls="panel-musica" tabindex="-1" data-tab="musica">Música</button>
         <button class="nav-tab" id="tab-videos" type="button" role="tab" aria-selected="false" aria-controls="panel-videos" tabindex="-1" data-tab="videos">Vídeos</button>
@@ -46,7 +87,7 @@
             <p class="eyebrow"><span class="live-dot"></span> EL FUTURO EMPIEZA EN</p>
             <h1>Hola, <span>2027.</span></h1>
             <p class="hero-copy">Un nuevo año. Nuevas posibilidades. El momento es ahora.</p>
-            <div class="countdown" aria-label="Cuenta atrás para el 1 de enero de 2027">
+            <div class="countdown" aria-hidden="true">
               <div class="time-unit"><span class="time-value" id="days">000</span><span class="time-label">días</span></div>
               <span class="time-separator" aria-hidden="true">:</span>
               <div class="time-unit"><span class="time-value" id="hours">00</span><span class="time-label">horas</span></div>
@@ -55,7 +96,9 @@
               <span class="time-separator" aria-hidden="true">:</span>
               <div class="time-unit"><span class="time-value" id="seconds">00</span><span class="time-label">segundos</span></div>
             </div>
-            <p class="countdown-caption" id="countdown-caption" aria-live="polite">PARA EL PRIMER AMANECER</p>
+            <p class="visually-hidden" id="countdown-live" role="status" aria-live="polite" aria-atomic="true"></p>
+            <p class="countdown-caption" id="countdown-caption">PARA EL PRIMER AMANECER</p>
+            <p class="celebration-message" id="celebration-message" hidden></p>
             <button class="button button-primary launch-button" id="launch-fireworks" type="button">
               <span aria-hidden="true">✦</span> Lanzar fuegos
             </button>
@@ -85,7 +128,12 @@
               <h2 id="anniversary-title">Efemérides de hoy</h2>
             </div>
             <p class="anniversary-status" id="anniversary-status" role="status" aria-live="polite">Consultando la historia…</p>
-            <ol class="anniversary-list" id="anniversary-list" aria-label="Hechos históricos de hoy" aria-busy="true"></ol>
+            <ol class="anniversary-list" id="anniversary-list" aria-label="Hecho histórico del día" aria-live="polite" aria-busy="true"></ol>
+            <div class="anniversary-controls" id="anniversary-controls" role="group" aria-label="Controles de efemérides" hidden>
+              <button class="anniversary-control" id="anniversary-previous" type="button" aria-label="Ver efeméride anterior">Anterior</button>
+              <span class="anniversary-counter" id="anniversary-counter" aria-live="polite">0 de 0</span>
+              <button class="anniversary-control" id="anniversary-next" type="button" aria-label="Ver efeméride siguiente">Siguiente</button>
+            </div>
           </section>
         </section>
 
@@ -111,6 +159,19 @@
               <button class="genre-button is-active" id="spanish-filter" type="button" aria-pressed="true">En español</button>
               <button class="genre-button" id="radio-favorites-filter" type="button" aria-pressed="false">Favoritos</button>
             </div>
+            <section class="radio-memory" aria-label="Emisoras escuchadas recientemente">
+              <div class="last-station-row">
+                <div class="last-station-copy">
+                  <p class="eyebrow">ÚLTIMA EMISORA</p>
+                  <p class="last-station-name" id="last-station-name">Aún no has escuchado ninguna emisora.</p>
+                </div>
+                <button class="button memory-play" id="resume-last-station" type="button" disabled>Reanudar</button>
+              </div>
+              <div class="radio-history" id="radio-history" hidden>
+                <h2>Escuchadas recientemente</h2>
+                <ol class="radio-history-list" id="radio-history-list" aria-label="Últimas emisoras escuchadas"></ol>
+              </div>
+            </section>
             <p class="radio-status" id="radio-status" role="status" aria-live="polite">Buscando emisoras…</p>
             <ol class="station-list" id="station-list" aria-label="Emisoras disponibles" aria-busy="true"></ol>
           </div>
@@ -122,7 +183,7 @@
             <h1>Vídeos<span>.</span></h1>
             <p class="hero-copy">Busca películas y vídeos gratuitos en Internet Archive o reproduce un enlace de YouTube.</p>
           </div>
-          <section class="content-card video-player-panel" id="video-player-panel" aria-label="Reproductor de vídeo" hidden>
+          <dialog class="content-card video-player-panel" id="video-player-panel" role="dialog" aria-modal="true" aria-labelledby="video-player-title" aria-describedby="video-player-status">
             <div class="video-player-heading">
               <div class="video-player-meta">
                 <h2 id="video-player-title">Reproductor</h2>
@@ -134,9 +195,9 @@
               </div>
             </div>
             <div class="video-frame" id="video-frame">
-              <iframe id="video-iframe" src="about:blank" title="Reproductor de vídeo" allow="autoplay; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+              <iframe id="video-iframe" src="about:blank" title="Reproductor de vídeo" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"></iframe>
             </div>
-          </section>
+          </dialog>
 
           <section class="content-card video-library-card" aria-labelledby="archive-heading">
             <div class="video-section-heading">
@@ -156,8 +217,22 @@
               <button class="video-category" type="button" data-category="nature" aria-pressed="false">Naturaleza</button>
               <button class="video-category" id="video-favorites-filter" type="button" aria-pressed="false">Favoritos</button>
             </div>
+            <div class="video-filters">
+              <label for="video-language-filter">Idioma
+                <select id="video-language-filter" name="idioma">
+                  <option value="spanish">Español</option>
+                  <option value="all">Todos</option>
+                </select>
+              </label>
+              <label for="video-year-filter">Año
+                <input id="video-year-filter" name="anio" type="number" inputmode="numeric" min="1888" max="2100" placeholder="Cualquier año">
+              </label>
+            </div>
             <p class="video-search-status" id="video-search-status" role="status" aria-live="polite">Buscando vídeos…</p>
             <ol class="video-results" id="video-results" aria-label="Resultados de Internet Archive" aria-busy="true"></ol>
+            <div class="video-pagination">
+              <button class="button video-load-more" id="load-more-videos" type="button" hidden>Cargar más</button>
+            </div>
           </section>
 
           <section class="content-card youtube-card" aria-labelledby="youtube-heading">
@@ -209,6 +284,7 @@
         </div>
         <div class="dock-meta">
           <span class="dock-title" id="now-playing">Sin pista seleccionada</span>
+          <span class="radio-live-indicator" id="radio-live-indicator" hidden>EN DIRECTO</span>
           <span class="dock-subtitle" id="player-status" role="status" aria-live="polite">Elige una emisora</span>
         </div>
       </div>
