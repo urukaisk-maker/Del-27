@@ -22,6 +22,18 @@
     <meta name="twitter:image" content="https://urukaisk-maker.github.io/Del-27/assets/og-del27.png">
     <title>DEL 27 — Bienvenida 2027</title>
     <link rel="canonical" href="https://urukaisk-maker.github.io/Del-27/">
+    <link rel="preconnect" href="https://de1.api.radio-browser.info" crossorigin>
+    <link rel="preconnect" href="https://nl1.api.radio-browser.info" crossorigin>
+    <link rel="preconnect" href="https://at1.api.radio-browser.info" crossorigin>
+    <link rel="preconnect" href="https://archive.org" crossorigin>
+    <link rel="preconnect" href="https://es.wikipedia.org" crossorigin>
+    <link rel="preconnect" href="https://www.youtube-nocookie.com" crossorigin>
+    <link rel="dns-prefetch" href="//de1.api.radio-browser.info">
+    <link rel="dns-prefetch" href="//nl1.api.radio-browser.info">
+    <link rel="dns-prefetch" href="//at1.api.radio-browser.info">
+    <link rel="dns-prefetch" href="//archive.org">
+    <link rel="dns-prefetch" href="//es.wikipedia.org">
+    <link rel="dns-prefetch" href="//www.youtube-nocookie.com">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
     <link rel="icon" href="./assets/icon-192.png" sizes="192x192" type="image/png">
@@ -62,6 +74,12 @@
         <p class="header-note">UNA NUEVA VUELTA AL SOL</p>
         <div class="header-actions">
           <button class="header-action" id="tv-mode-toggle" type="button" aria-pressed="false">Modo TV / Fiesta</button>
+          <button class="header-action party-only-control" id="countdown-only-toggle" type="button" aria-pressed="false">Solo cuenta atrás</button>
+          <label class="header-action party-only-control party-attract-control" for="party-attract-toggle">
+            <input id="party-attract-toggle" type="checkbox">
+            Salvapantallas automático
+          </label>
+          <button class="header-action" id="audio-only-toggle" type="button" aria-pressed="false">Solo audio</button>
           <button class="header-action" id="chime-toggle" type="button" aria-pressed="false" aria-label="Activar campanadas">Activar campanadas</button>
           <button class="header-action party-simulate" id="simulate-arrival" type="button">Simular llegada de 2027</button>
           <button class="header-action" id="share-app" type="button">Compartir</button>
@@ -96,6 +114,7 @@
               <span class="time-separator" aria-hidden="true">:</span>
               <div class="time-unit"><span class="time-value" id="seconds">00</span><span class="time-label">segundos</span></div>
             </div>
+            <div class="final-countdown" id="final-countdown" aria-hidden="true" hidden></div>
             <p class="visually-hidden" id="countdown-live" role="status" aria-live="polite" aria-atomic="true"></p>
             <p class="countdown-caption" id="countdown-caption">PARA EL PRIMER AMANECER</p>
             <p class="celebration-message" id="celebration-message" hidden></p>
@@ -190,6 +209,7 @@
                 <p id="video-player-status" role="status" aria-live="polite"></p>
               </div>
               <div class="video-player-actions">
+                <button class="button video-action" id="video-copy-link" type="button" disabled>Copiar enlace directo</button>
                 <button class="button video-action" id="video-fullscreen" type="button">Pantalla completa</button>
                 <button class="button video-action" id="video-close" type="button">Cerrar</button>
               </div>
@@ -229,6 +249,14 @@
               </label>
             </div>
             <p class="video-search-status" id="video-search-status" role="status" aria-live="polite">Buscando vídeos…</p>
+            <div class="video-continue-row" id="video-continue-row" hidden>
+              <button class="button video-action" id="continue-video" type="button">Seguir viendo</button>
+              <button class="button video-action" id="show-video-queue" type="button" aria-expanded="false" aria-controls="video-queue-panel">Ver cola (0)</button>
+              <button class="button video-action" id="play-next-video" type="button" disabled>Siguiente</button>
+            </div>
+            <section class="video-queue-panel" id="video-queue-panel" aria-label="Cola de vídeos" hidden>
+              <ol class="video-queue-list" id="video-queue-list"></ol>
+            </section>
             <ol class="video-results" id="video-results" aria-label="Resultados de Internet Archive" aria-busy="true"></ol>
             <div class="video-pagination">
               <button class="button video-load-more" id="load-more-videos" type="button" hidden>Cargar más</button>
@@ -263,6 +291,60 @@
         </section>
       </main>
 
+      <button class="countdown-only-exit" id="countdown-only-exit" type="button">Salir de solo cuenta atrás</button>
+
+      <dialog class="content-card settings-dialog" id="settings-dialog" aria-labelledby="settings-title" aria-describedby="privacy-summary">
+        <div class="settings-heading">
+          <div>
+            <p class="eyebrow">AJUSTES Y PRIVACIDAD</p>
+            <h2 id="settings-title">Sobre DEL 27</h2>
+          </div>
+          <button class="button video-action" id="settings-close" type="button">Cerrar</button>
+        </div>
+        <label class="guest-mode-toggle" for="guest-mode-toggle">
+          <input id="guest-mode-toggle" type="checkbox">
+          <span>Modo invitado (no guardar en este dispositivo)</span>
+        </label>
+        <p class="settings-note">En modo invitado, los cambios se mantienen solo en la memoria de esta sesión y no se escriben en el almacenamiento local.</p>
+        <label class="settings-theme" for="settings-theme-select">Tema visual
+          <select id="settings-theme-select">
+            <option value="naranja-clasico">Naranja Clásico</option>
+            <option value="neon-lava">Neón Lava</option>
+            <option value="dorado-27">Dorado 27</option>
+          </select>
+        </label>
+        <label class="guest-mode-toggle" for="wake-lock-toggle">
+          <input id="wake-lock-toggle" type="checkbox">
+          <span>Mantener pantalla encendida</span>
+        </label>
+        <label class="guest-mode-toggle" for="attract-toggle">
+          <input id="attract-toggle" type="checkbox">
+          <span>Salvapantallas automático en Modo Fiesta</span>
+        </label>
+        <section class="local-statistics" aria-labelledby="local-statistics-title">
+          <h3 id="local-statistics-title">Estadísticas locales</h3>
+          <dl class="local-statistics-grid">
+            <div><dt>Emisoras escuchadas</dt><dd id="stats-stations">0</dd></div>
+            <div><dt>Vídeos abiertos</dt><dd id="stats-videos">0</dd></div>
+            <div><dt>Países distintos</dt><dd id="stats-countries">0</dd></div>
+            <div><dt>Deseos guardados</dt><dd id="stats-wishes">0</dd></div>
+          </dl>
+          <button class="button video-action" id="reset-local-stats" type="button">Reiniciar estadísticas</button>
+        </section>
+        <div class="settings-data-actions">
+          <button class="button button-primary" id="export-user-data" type="button">Exportar mis datos (JSON)</button>
+          <button class="button video-action" id="import-user-data" type="button">Importar datos (JSON)</button>
+          <input class="visually-hidden" id="import-user-data-file" type="file" accept="application/json,.json" aria-label="Seleccionar archivo JSON para importar" tabindex="-1">
+        </div>
+        <p class="settings-status" id="settings-status" role="status" aria-live="polite"></p>
+        <section class="privacy-summary" id="privacy-summary" aria-labelledby="privacy-title" tabindex="-1">
+          <h3 id="privacy-title">Privacidad</h3>
+          <p>DEL 27 puede guardar en este dispositivo tus favoritos, la última emisora, el historial breve, tus ajustes, tus deseos si los guardas y si ya se celebró 2027. Puedes exportar o importar esos datos; el modo invitado evita nuevas escrituras durante esta sesión.</p>
+          <p>Al usar Música, Vídeos o Efemérides, el navegador consulta Radio Browser, Internet Archive o Wikipedia en español. Los reproductores se conectan a Archive.org o YouTube. DEL 27 no tiene servidor propio ni usa analítica.</p>
+          <p>Autoría: Manuel Casimiro Carrasco · Marca: Urukais KLick · <a href="https://urukais.com" target="_blank" rel="noopener noreferrer">urukais.com</a>.</p>
+        </section>
+      </dialog>
+
       <footer class="site-footer">
         <div class="footer-credits">
           <span>Autoría: Manuel Casimiro Carrasco</span>
@@ -271,6 +353,8 @@
         <div class="footer-details">
           <a href="https://urukais.com" target="_blank" rel="noopener noreferrer">urukais.com</a>
           <span>© 2027 · DEL 27</span>
+          <button class="footer-action" id="open-settings" type="button">Ajustes / Sobre DEL 27</button>
+          <button class="footer-action" id="open-privacy" type="button">Privacidad</button>
         </div>
         <span id="app-status" role="status" aria-live="polite"></span>
       </footer>
@@ -278,8 +362,9 @@
 
     <aside class="audio-dock" aria-label="Mini reproductor">
       <div class="dock-track">
-        <span class="dock-indicator" aria-hidden="true">♫</span>
+        <img class="dock-indicator" id="radio-cover" src="./assets/radio-cover.png" alt="" width="42" height="42">
         <div class="audio-equalizer" id="audio-equalizer" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span>
         </div>
         <div class="dock-meta">
@@ -291,10 +376,22 @@
       <div class="player-controls" aria-label="Controles de reproducción">
         <button class="player-button" id="player-play-toggle" type="button" aria-label="Reproducir" disabled><span aria-hidden="true">▶</span></button>
         <button class="player-button" id="player-stop" type="button" aria-label="Detener" disabled><span aria-hidden="true">■</span></button>
+        <button class="audio-only-exit" id="audio-only-exit" type="button">Salir de solo audio</button>
         <label class="volume-control">
           <span aria-hidden="true">VOLUMEN</span>
           <input id="player-volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="Volumen">
         </label>
+        <div class="sleep-timer-control">
+          <label for="sleep-timer-select">Apagar en</label>
+          <select id="sleep-timer-select" aria-label="Temporizador para apagar la radio">
+            <option value="0">Desactivado</option>
+            <option value="15">15 min</option>
+            <option value="30">30 min</option>
+            <option value="60">60 min</option>
+          </select>
+          <span class="sleep-timer-countdown" id="sleep-timer-countdown" role="status" aria-live="off" hidden></span>
+          <button class="sleep-timer-cancel" id="sleep-timer-cancel" type="button" hidden>Cancelar</button>
+        </div>
         <audio id="audio-player" preload="none" aria-label="Reproductor de emisora"></audio>
       </div>
     </aside>

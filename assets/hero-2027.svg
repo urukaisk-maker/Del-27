@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#050507"/>
+      <stop offset=".62" stop-color="#101015"/>
+      <stop offset="1" stop-color="#050507"/>
+    </linearGradient>
+    <radialGradient id="portal-glow">
+      <stop stop-color="#ff6a00" stop-opacity=".42"/>
+      <stop offset=".45" stop-color="#ff6a00" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#ff6a00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="portal-line" x2="0" y2="1">
+      <stop stop-color="#ffbe5c"/>
+      <stop offset=".55" stop-color="#ff6a00"/>
+      <stop offset="1" stop-color="#ff9a2f"/>
+    </linearGradient>
+    <pattern id="city-grid" width="44" height="44" patternUnits="userSpaceOnUse">
+      <path d="M44 0H0V44" fill="none" stroke="#ff6a00" stroke-opacity=".14" stroke-width="1"/>
+    </pattern>
+    <filter id="soft-glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <filter id="fine-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <ellipse cx="810" cy="430" rx="570" ry="450" fill="url(#portal-glow)"/>
+  <rect width="1600" height="900" fill="url(#city-grid)" opacity=".4"/>
+  <g fill="#ffbe5c" opacity=".7">
+    <circle cx="124" cy="147" r="2"/><circle cx="298" cy="257" r="1.5"/>
+    <circle cx="486" cy="105" r="2"/><circle cx="678" cy="203" r="1.5"/>
+    <circle cx="953" cy="111" r="2"/><circle cx="1139" cy="227" r="1.5"/>
+    <circle cx="1372" cy="129" r="2"/><circle cx="1487" cy="295" r="1.5"/>
+    <circle cx="191" cy="384" r="1.5"/><circle cx="1294" cy="376" r="2"/>
+    <path d="M117 229h16m-8-8v16M1428 206h18m-9-9v18" stroke="#ff9a2f" stroke-width="1"/>
+  </g>
+  <text x="800" y="535" fill="#ff9a2f" fill-opacity=".075" font-family="DejaVu Sans, sans-serif" font-size="430" font-weight="800" letter-spacing="-34" text-anchor="middle">27</text>
+  <ellipse cx="800" cy="455" rx="248" ry="328" fill="none" stroke="#ff6a00" stroke-opacity=".34" stroke-width="28" filter="url(#soft-glow)"/>
+  <ellipse cx="800" cy="455" rx="248" ry="328" fill="none" stroke="url(#portal-line)" stroke-width="5"/>
+  <ellipse cx="800" cy="455" rx="229" ry="309" fill="none" stroke="#ffbe5c" stroke-opacity=".5" stroke-width="1.5"/>
+  <path d="M567 545a248 328 0 0 1 94-367M1033 545a248 328 0 0 0-94-367" fill="none" stroke="#ff9a2f" stroke-opacity=".88" stroke-width="2" filter="url(#fine-glow)"/>
+  <g fill="#101015" stroke="#ff6a00" stroke-opacity=".55">
+    <path d="M0 610h84v-94h58v94h46V483h74v127h62V537h69v73h72v-50h75v50h156v-74h62v74h64V502h73v108h56V470h60v140h69V520h57v90h60V445h62v165h58V507h76v103h49v-74h50v74h49v290H0z" stroke-width="2"/>
+  </g>
+  <path d="M0 610H1600" stroke="#ff6a00" stroke-opacity=".8" stroke-width="2"/>
+  <path d="M800 610 0 900M800 610 230 900M800 610 470 900M800 610 650 900M800 610 950 900M800 610 1130 900M800 610 1370 900M800 610 1600 900" fill="none" stroke="#ff6a00" stroke-opacity=".25" stroke-width="2"/>
+  <path d="M0 665H1600M0 730H1600M0 813H1600" fill="none" stroke="#ff9a2f" stroke-opacity=".22" stroke-width="2"/>
+  <path d="M0 900H1600" stroke="#ffbe5c" stroke-opacity=".72" stroke-width="3"/>
+</svg>

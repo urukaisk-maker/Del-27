@@ -1,4 +1,14 @@
-import { hasFavorite, listFavorites, toggleFavorite } from "./state.js";
+import {
+  getLastArchiveVideo,
+  getVideoQueue,
+  hasFavorite,
+  listFavorites,
+  recordVideoOpen,
+  setLastArchiveVideo,
+  setVideoQueue,
+  subscribeStateChanges,
+  toggleFavorite
+} from "./state.js";
 
 const ARCHIVE_ENDPOINT = "https://archive.org/advancedsearch.php";
 const ARCHIVE_ROWS_PER_PAGE = 30;
@@ -39,13 +49,21 @@ const videoPlayerStatus = document.getElementById("video-player-status");
 const videoFrame = document.getElementById("video-frame");
 const videoIframe = document.getElementById("video-iframe");
 const videoCloseButton = document.getElementById("video-close");
+const videoCopyLinkButton = document.getElementById("video-copy-link");
 const youtubeForm = document.getElementById("youtube-form");
 const youtubeInput = document.getElementById("youtube-input");
 const youtubeStatus = document.getElementById("youtube-status");
+const continueVideoButton = document.getElementById("continue-video");
+const showVideoQueueButton = document.getElementById("show-video-queue");
+const playNextVideoButton = document.getElementById("play-next-video");
+const videoQueuePanel = document.getElementById("video-queue-panel");
+const videoQueueList = document.getElementById("video-queue-list");
+const videoContinueRow = document.getElementById("video-continue-row");
 let selectedCategory = "fireworks";
 let videoFavoritesOnly = false;
 let searchController = null;
 let lastPlayerTrigger = null;
+let currentVideoDeepLink = "";
 let currentPage = 0;
 
 function setSearchStatus(message, state = "") {
@@ -116,6 +134,10 @@ function getArchiveThumbnailUrl(identifier) {
   return createArchiveUrl("/services/img", identifier);
 }
 
+function getArchiveDeepLink(identifier) {
+  return validArchiveIdentifier(identifier) ? `ia~${identifier}` : "";
+}
+
 function getArchiveYear(value) {
   const year = Array.isArray(value) ? value[0] : value;
   return typeof year === "string" || typeof year === "number" ? String(year).slice(0, 20) : "";
@@ -174,9 +196,14 @@ function renderVideoResults(documents, append = false, year = "") {
     placeholder.textContent = "▶";
     placeholder.hidden = true;
     image.addEventListener("error", () => {
+      if (image.dataset.fallback !== "true") {
+        image.dataset.fallback = "true";
+        image.src = "./assets/video-fallback.png";
+        return;
+      }
       image.hidden = true;
       placeholder.hidden = false;
-    }, { once: true });
+    });
     thumbnail.append(image, placeholder);
     button.append(thumbnail);
 
@@ -202,7 +229,7 @@ function renderVideoResults(documents, append = false, year = "") {
         window.showToast("El identificador de este vídeo no es válido.");
         return;
       }
-      showVideo(embedUrl, title.textContent, button);
+      showVideo(embedUrl, title.textContent, button, getArchiveDeepLink(archiveItem.identifier));
     });
 
     const favoriteButton = document.createElement("button");
@@ -223,14 +250,78 @@ function renderVideoResults(documents, append = false, year = "") {
     });
     updateVideoFavoriteButton(favoriteButton, archiveItem.identifier);
 
-    item.append(button, favoriteButton);
+    const shareButton = document.createElement("button");
+    shareButton.className = "video-share-button";
+    shareButton.type = "button";
+    shareButton.textContent = "Copiar enlace";
+    shareButton.setAttribute("aria-label", `Copiar enlace directo de ${title.textContent}`);
+    shareButton.addEventListener("click", () => {
+      void window.copyDel27DeepLink?.("video", getArchiveDeepLink(archiveItem.identifier));
+    });
+
+    const queueButton = document.createElement("button");
+    queueButton.className = "video-share-button video-queue-add";
+    queueButton.type = "button";
+    queueButton.textContent = "Añadir a cola";
+    queueButton.setAttribute("aria-label", `Añadir ${title.textContent} a la cola`);
+    queueButton.addEventListener("click", () => {
+      const video = {
+        identifier: archiveItem.identifier,
+        title: title.textContent,
+        year: archiveYear,
+        mediatype: "movies",
+        language: getArchiveLanguage(archiveItem.language).slice(0, 100)
+      };
+      const queue = getVideoQueue();
+      if (queue.some((entry) => entry.identifier === video.identifier)) {
+        window.showToast("Este vídeo ya está en la cola.");
+        return;
+      }
+      if (!setVideoQueue([...queue, video])) return;
+      renderVideoQueue();
+      window.showToast("Vídeo añadido a la cola.");
+    });
+
+    item.append(button, favoriteButton, shareButton, queueButton);
     videoResults.append(item);
   }
   return movies.length;
 }
 
+function renderVideoQueue() {
+  const queue = getVideoQueue();
+  videoQueueList.replaceChildren();
+  showVideoQueueButton.textContent = `Ver cola (${queue.length})`;
+  showVideoQueueButton.setAttribute("aria-expanded", String(!videoQueuePanel.hidden));
+  playNextVideoButton.disabled = queue.length === 0;
+  videoContinueRow.hidden = !getLastArchiveVideo() && queue.length === 0;
+  for (const video of queue) {
+    const item = document.createElement("li");
+    item.className = "video-queue-item";
+    const title = document.createElement("span");
+    title.textContent = video.title;
+    const openButton = document.createElement("button");
+    openButton.className = "button video-action";
+    openButton.type = "button";
+    openButton.textContent = "Reproducir";
+    openButton.addEventListener("click", () => openArchiveVideo(video.identifier, video.title, openButton));
+    const removeButton = document.createElement("button");
+    removeButton.className = "button video-action";
+    removeButton.type = "button";
+    removeButton.textContent = "Quitar";
+    removeButton.setAttribute("aria-label", `Quitar ${video.title} de la cola`);
+    removeButton.addEventListener("click", () => {
+      setVideoQueue(getVideoQueue().filter((entry) => entry.identifier !== video.identifier));
+      renderVideoQueue();
+    });
+    item.append(title, openButton, removeButton);
+    videoQueueList.append(item);
+  }
+}
+
 function updateVideoFavoriteButton(button, identifier) {
   const favorite = hasFavorite("videos", identifier);
+  button.dataset.favoriteId = identifier;
   button.textContent = favorite ? "★" : "☆";
   button.classList.toggle("is-favorite", favorite);
   button.setAttribute("aria-pressed", String(favorite));
@@ -366,7 +457,7 @@ function validateEmbedUrl(value) {
   return "";
 }
 
-function showVideo(url, title, trigger) {
+function showVideo(url, title, trigger, deepLink = "") {
   if (typeof videoPlayerPanel.showModal !== "function") {
     window.showToast("Este navegador no admite el reproductor modal accesible.");
     return;
@@ -382,6 +473,8 @@ function showVideo(url, title, trigger) {
   videoPlayerTitle.textContent = safeTitle;
   videoPlayerStatus.textContent = "Cargando reproductor…";
   lastPlayerTrigger = trigger;
+  currentVideoDeepLink = deepLink;
+  videoCopyLinkButton.disabled = !deepLink;
   if (!videoPlayerPanel.open) videoPlayerPanel.showModal();
   videoCloseButton.focus();
 }
@@ -392,6 +485,8 @@ function closeVideoPlayer() {
   videoPlayerStatus.textContent = "";
   const trigger = lastPlayerTrigger;
   lastPlayerTrigger = null;
+  currentVideoDeepLink = "";
+  videoCopyLinkButton.disabled = true;
   if (trigger?.isConnected) trigger.focus();
 }
 
@@ -431,6 +526,125 @@ function extractYoutubeId(value) {
   return idPattern.test(candidate) ? candidate : null;
 }
 
+function openArchiveVideo(identifier, title = identifier, trigger = null) {
+  const embedUrl = getArchiveEmbedUrl(identifier);
+  if (!embedUrl) return false;
+  const savedVideo = getVideoQueue().find((video) => video.identifier === identifier) ||
+    listFavorites("videos").find((video) => video.identifier === identifier) || {
+      identifier,
+      title: typeof title === "string" ? title : identifier,
+      year: "",
+      mediatype: "movies",
+      language: ""
+    };
+  setLastArchiveVideo(savedVideo);
+  recordVideoOpen();
+  renderVideoQueue();
+  showVideo(embedUrl, title, trigger, getArchiveDeepLink(identifier));
+  return true;
+}
+
+function openYoutubeVideo(videoId, title = "Vídeo de YouTube", trigger = null) {
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return false;
+  recordVideoOpen();
+  showVideo(
+    `https://www.youtube-nocookie.com/embed/${videoId}?hl=es`,
+    title,
+    trigger,
+    `yt~${videoId}`
+  );
+  return true;
+}
+
+function openDeepVideo(value) {
+  if (typeof value !== "string" || value.length > 220) {
+    window.showToast("El identificador del vídeo no es válido.");
+    return;
+  }
+  if (value.startsWith("yt~")) {
+    if (!openYoutubeVideo(value.slice(3))) window.showToast("El identificador de YouTube no es válido.");
+    return;
+  }
+  if (value.startsWith("ia~")) {
+    if (!openArchiveVideo(value.slice(3))) window.showToast("El identificador de Internet Archive no es válido.");
+    return;
+  }
+  if (/^[A-Za-z0-9_-]{11}$/.test(value)) {
+    openYoutubeVideo(value);
+    return;
+  }
+  if (validArchiveIdentifier(value)) {
+    openArchiveVideo(value);
+    return;
+  }
+  window.showToast("El identificador del vídeo no es válido.");
+}
+
+function extractArchiveIdentifier(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (
+    !["https:", "http:"].includes(url.protocol) ||
+    !["archive.org", "www.archive.org"].includes(url.hostname.toLowerCase()) ||
+    url.username ||
+    url.password ||
+    url.port
+  ) return null;
+  const match = url.pathname.match(/^\/(?:details|embed)\/([^/]+)\/?$/);
+  if (!match) return null;
+  try {
+    const identifier = decodeURIComponent(match[1]);
+    return validArchiveIdentifier(identifier) ? identifier : null;
+  } catch {
+    return null;
+  }
+}
+
+function getSharedLinks(detail) {
+  if (!detail || typeof detail !== "object") return [];
+  const links = [];
+  for (const candidate of [detail.url, detail.text, detail.title]) {
+    if (typeof candidate !== "string") continue;
+    const matches = candidate.match(/https?:\/\/[^\s<>"']+/gi) || [];
+    for (const match of matches) links.push(match.replace(/[),.;!?]+$/g, "").slice(0, 2048));
+  }
+  return links;
+}
+
+window.addEventListener("del27:deep-link-video", (event) => {
+  openDeepVideo(event.detail?.id);
+});
+
+window.addEventListener("del27:share-target", (event) => {
+  const sharedLinks = getSharedLinks(event.detail);
+  if (!sharedLinks.length) {
+    youtubeStatus.textContent = "El contenido compartido no incluye un enlace de vídeo válido.";
+    youtubeStatus.dataset.state = "error";
+    window.showToast(youtubeStatus.textContent);
+    return;
+  }
+  const youtubeLink = sharedLinks.find((link) => extractYoutubeId(link));
+  const archiveLink = youtubeLink ? "" : sharedLinks.find((link) => extractArchiveIdentifier(link));
+  const videoId = youtubeLink ? extractYoutubeId(youtubeLink) : null;
+  const archiveId = archiveLink ? extractArchiveIdentifier(archiveLink) : null;
+  const opened = videoId || archiveId;
+  if (!opened) {
+    youtubeStatus.textContent = "El enlace compartido no corresponde a YouTube o Internet Archive.";
+    youtubeStatus.dataset.state = "error";
+    window.showToast(youtubeStatus.textContent);
+    return;
+  }
+  youtubeStatus.textContent = "Vídeo compartido abierto en el reproductor.";
+  youtubeStatus.dataset.state = "";
+  window.activateDel27Tab?.("videos");
+  if (videoId) openYoutubeVideo(videoId);
+  else openArchiveVideo(archiveId);
+});
+
 videoSearchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void searchArchive();
@@ -454,6 +668,21 @@ for (const button of videoCategoryButtons) {
 videoLanguageFilter.addEventListener("change", () => void searchArchive());
 videoYearFilter.addEventListener("change", () => void searchArchive());
 loadMoreVideosButton.addEventListener("click", () => void searchArchive({ append: true }));
+continueVideoButton.addEventListener("click", () => {
+  const video = getLastArchiveVideo();
+  if (video) openArchiveVideo(video.identifier, video.title, continueVideoButton);
+});
+showVideoQueueButton.addEventListener("click", () => {
+  videoQueuePanel.hidden = !videoQueuePanel.hidden;
+  showVideoQueueButton.setAttribute("aria-expanded", String(!videoQueuePanel.hidden));
+});
+playNextVideoButton.addEventListener("click", () => {
+  const [video, ...remaining] = getVideoQueue();
+  if (!video) return;
+  setVideoQueue(remaining);
+  renderVideoQueue();
+  openArchiveVideo(video.identifier, video.title, playNextVideoButton);
+});
 
 videoFavoritesFilter.addEventListener("click", () => {
   videoFavoritesOnly = !videoFavoritesOnly;
@@ -463,6 +692,9 @@ videoFavoritesFilter.addEventListener("click", () => {
 });
 
 videoCloseButton.addEventListener("click", closeVideoPlayer);
+videoCopyLinkButton.addEventListener("click", () => {
+  if (currentVideoDeepLink) void window.copyDel27DeepLink?.("video", currentVideoDeepLink);
+});
 videoPlayerPanel.addEventListener("cancel", (event) => {
   event.preventDefault();
   closeVideoPlayer();
@@ -493,11 +725,24 @@ youtubeForm.addEventListener("submit", (event) => {
   }
   youtubeStatus.textContent = "Abriendo vídeo de YouTube…";
   youtubeStatus.dataset.state = "";
-  showVideo(
-    `https://www.youtube-nocookie.com/embed/${videoId}?hl=es`,
-    "Vídeo de YouTube",
-    youtubeInput
-  );
+    openYoutubeVideo(videoId, "Vídeo de YouTube", youtubeInput);
 });
 
+  subscribeStateChanges((change) => {
+    if (change.type === "video-queue" || change.type === "last-archive-video") {
+      renderVideoQueue();
+      return;
+    }
+    if (!change.remote) return;
+    if (change.type === "favorites") {
+      if (videoFavoritesOnly) void searchArchive();
+      else {
+        for (const button of videoResults.querySelectorAll(".video-favorite-toggle")) {
+          updateVideoFavoriteButton(button, button.dataset.favoriteId);
+        }
+      }
+    }
+  });
+
+renderVideoQueue();
 void searchArchive();

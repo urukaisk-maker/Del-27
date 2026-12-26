@@ -1,14 +1,27 @@
-const CACHE_NAME = "del-27-v8";
+const CACHE_NAME = "del-27-v12";
 const APP_SHELL = [
   "./",
   "./index.html",
+  "./offline.html",
   "./manifest.json",
+  "./robots.txt",
+  "./sitemap.xml",
+  "./.nojekyll",
+  "./.well-known/security.txt",
   "./css/styles.css",
   "./js/state.js",
   "./js/app.js",
   "./js/musica.js",
   "./js/videos.js",
   "./assets/icon.svg",
+  "./assets/hero-2027.svg",
+  "./assets/hero-2027.png",
+  "./assets/radio-cover.svg",
+  "./assets/radio-cover.png",
+  "./assets/video-fallback.svg",
+  "./assets/video-fallback.png",
+  "./assets/offline-emblem.svg",
+  "./assets/og-del27.svg",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
   "./assets/apple-touch-icon.png",
@@ -59,15 +72,32 @@ function isVideoEmbed(url) {
 async function cacheFirstLocal(request) {
   const cache = await caches.open(CACHE_NAME);
   const scopeUrl = new URL(self.registration.scope);
-  const cacheKey = request.mode === "navigate"
-    ? new Request(scopeUrl.href)
-    : request;
-  const cached = await cache.match(cacheKey);
+  const cached = await cache.match(request);
   if (cached) return cached;
 
-  const response = await fetch(request);
-  if (response.ok) await cache.put(cacheKey, response.clone());
-  return response;
+  if (request.mode === "navigate") {
+    const requestUrl = new URL(request.url);
+    if (requestUrl.pathname === scopeUrl.pathname) {
+      const appEntry = await cache.match(scopeUrl.href);
+      if (appEntry) return appEntry;
+    }
+  }
+
+  try {
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    if (!response.ok && request.mode === "navigate") {
+      const offlinePage = await cache.match(new URL("./offline.html", scopeUrl).href);
+      if (offlinePage) return offlinePage;
+    }
+    return response;
+  } catch (error) {
+    if (request.mode === "navigate") {
+      const offlinePage = await cache.match(new URL("./offline.html", scopeUrl).href);
+      if (offlinePage) return offlinePage;
+    }
+    throw error;
+  }
 }
 
 async function staleWhileRevalidate(request, event) {

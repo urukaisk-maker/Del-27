@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="screen" x2="1" y2="1">
+      <stop stop-color="#101015"/>
+      <stop offset=".55" stop-color="#17141a"/>
+      <stop offset="1" stop-color="#050507"/>
+    </linearGradient>
+    <radialGradient id="holo">
+      <stop stop-color="#ff6a00" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#ff6a00" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ff9a2f" stroke-opacity=".18"/>
+    </pattern>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <rect width="640" height="360" fill="#050507"/>
+  <rect x="14" y="14" width="612" height="332" rx="20" fill="url(#screen)" stroke="#ff6a00" stroke-opacity=".72" stroke-width="2"/>
+  <rect x="16" y="16" width="608" height="328" rx="18" fill="url(#grid)" opacity=".6"/>
+  <ellipse cx="320" cy="180" rx="190" ry="165" fill="url(#holo)"/>
+  <path d="M80 272h480M112 294h416M145 316h350" stroke="#ff6a00" stroke-opacity=".26"/>
+  <circle cx="320" cy="170" r="73" fill="#ff6a00" fill-opacity=".2" filter="url(#glow)"/>
+  <circle cx="320" cy="170" r="65" fill="#101015" stroke="#ff9a2f" stroke-width="2"/>
+  <path d="m300 135 57 35-57 35z" fill="#ffbe5c"/>
+  <path d="M48 48h28m-14-14v28M564 48h28m-14-14v28" stroke="#ffbe5c" stroke-opacity=".8" stroke-width="2"/>
+  <text x="320" y="278" fill="#fff3e8" font-family="DejaVu Sans, sans-serif" font-size="19" font-weight="700" letter-spacing="4" text-anchor="middle">ARCHIVO VISUAL · DEL 27</text>
+</svg>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ff6a00">
+    <meta name="robots" content="noindex">
+    <title>Sin conexión — DEL 27</title>
+    <style>
+      :root { color-scheme: dark; font-family: "Segoe UI", sans-serif; background: #050507; color: #f5f3f0; }
+      * { box-sizing: border-box; }
+      body { display: grid; min-height: 100vh; margin: 0; padding: 24px; place-items: center; background: radial-gradient(ellipse at 50% 38%, rgba(255, 106, 0, .12), transparent 36rem), #050507; }
+      main { width: min(100%, 560px); padding: clamp(28px, 7vw, 54px); border: 1px solid rgba(255, 106, 0, .4); border-radius: 18px; background: #101015; text-align: center; }
+      img { display: block; width: 160px; height: 160px; margin: 0 auto 24px; }
+      h1 { margin: 0; color: #ffbe5c; font-size: clamp(1.8rem, 6vw, 2.6rem); }
+      p { color: #d3cfd5; line-height: 1.7; }
+      button { min-height: 48px; margin-top: 14px; padding: 0 22px; border: 0; border-radius: 8px; background: #ff9a2f; color: #120900; cursor: pointer; font: inherit; font-weight: 800; }
+      button:hover { background: #ffbe5c; }
+      :focus-visible { outline: 3px solid #ffbe5c; outline-offset: 5px; }
+      footer { margin-top: 30px; color: #aaa6ad; font-size: .8rem; line-height: 1.8; }
+      a { color: #ffbe5c; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="./assets/offline-emblem.svg" alt="Emblema DEL 27: señal interrumpida bajo una órbita naranja">
+      <h1>No hay conexión</h1>
+      <p>DEL 27 volverá a estar disponible cuando recuperes el acceso a Internet. Comprueba tu conexión e inténtalo de nuevo.</p>
+      <button type="button" onclick="window.location.reload()">Reintentar</button>
+      <footer>
+        <div>Manuel Casimiro Carrasco — Urukais KLick</div>
+        <a href="https://urukais.com" target="_blank" rel="noopener noreferrer">urukais.com</a>
+        ·
+        <a href="https://github.com/urukaisk-maker/Del-27" target="_blank" rel="noopener noreferrer">Repositorio DEL 27</a>
+      </footer>
+    </main>
+  </body>
+</html>

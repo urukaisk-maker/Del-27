@@ -8,6 +8,16 @@
   "display": "standalone",
   "background_color": "#070709",
   "theme_color": "#ff6a00",
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "icons": [
     {
       "src": "./assets/icon-192.png",

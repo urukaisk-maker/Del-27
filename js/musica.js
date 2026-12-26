@@ -1,9 +1,12 @@
 import {
+  broadcastRadioPlayback,
   getLastStation,
   getRadioHistory,
   hasFavorite,
   listFavorites,
   saveRadioPlayback,
+  recordStationListen,
+  subscribeStateChanges,
   toggleFavorite
 } from "./state.js";
 
@@ -12,6 +15,15 @@ const RADIO_SERVERS = [
   "https://nl1.api.radio-browser.info",
   "https://at1.api.radio-browser.info"
 ];
+const GENRE_LABELS = {
+  electronic: "Electrónica",
+  synthwave: "Onda sintética",
+  chillwave: "Onda relajada",
+  rock: "Rock",
+  pop: "Pop",
+  latin: "Latina"
+};
+const DEFAULT_RADIO_ARTWORK = new URL("./assets/radio-cover.png", document.baseURI).href;
 const stationSearchForm = document.getElementById("station-search-form");
 const stationSearch = document.getElementById("station-search");
 const genreButtons = Array.from(document.querySelectorAll("[data-genre]"));
@@ -20,6 +32,7 @@ const radioFavoritesFilter = document.getElementById("radio-favorites-filter");
 const radioStatus = document.getElementById("radio-status");
 const stationList = document.getElementById("station-list");
 const audioPlayer = document.getElementById("audio-player");
+const radioCover = document.getElementById("radio-cover");
 const nowPlaying = document.getElementById("now-playing");
 const playerStatus = document.getElementById("player-status");
 const playToggle = document.getElementById("player-play-toggle");
@@ -31,6 +44,9 @@ const lastStationName = document.getElementById("last-station-name");
 const resumeLastStationButton = document.getElementById("resume-last-station");
 const radioHistory = document.getElementById("radio-history");
 const radioHistoryList = document.getElementById("radio-history-list");
+const sleepTimerSelect = document.getElementById("sleep-timer-select");
+const sleepTimerCountdown = document.getElementById("sleep-timer-countdown");
+const sleepTimerCancel = document.getElementById("sleep-timer-cancel");
 const countryNames = new Intl.DisplayNames(["es"], { type: "region" });
 const stationResultsCache = new Map();
 const MAX_RECENT_STATIONS = 8;
@@ -49,6 +65,10 @@ let reconnectTimer = 0;
 let stalledTimer = 0;
 let stablePlaybackTimer = 0;
 let reconnectExhausted = false;
+let sleepTimerDeadline = 0;
+let sleepTimerInterval = 0;
+let remotePlaybackSource = "";
+let remotePlaybackStationId = "";
 
 if (lastPlayedStation) selectedStation = { station: lastPlayedStation, stationIndex: -1 };
 
@@ -105,10 +125,58 @@ function normalizeStationRecord(station) {
     name: cleanStationText(station.name, "Emisora sin nombre", 240),
     countrycode,
     language,
+    favicon: getSafeArtworkUrl(station.favicon),
     url_resolved: stream,
     votes: Number.isFinite(votes) ? Math.max(0, votes) : 0,
     lastcheckok: 1
   };
+}
+
+function getSafeArtworkUrl(value) {
+  if (typeof value !== "string" || value.length > 2048) return "";
+  try {
+    const artworkUrl = new URL(value.trim());
+    if (artworkUrl.protocol !== "https:" || artworkUrl.username || artworkUrl.password) return "";
+    return artworkUrl.href;
+  } catch {
+    return "";
+  }
+}
+
+function updateMediaMetadata(station, artworkUrl) {
+  if (!("mediaSession" in navigator) || !("MediaMetadata" in window)) return;
+  const genre = GENRE_LABELS[selectedGenre] || "Radio";
+  const country = getCountryLabel(station);
+  navigator.mediaSession.metadata = new window.MediaMetadata({
+    title: cleanStationText(station.name, "Radio en directo", 240),
+    artist: country === "País no indicado" ? genre : `${country} · ${genre}`,
+    album: "DEL 27 · En directo",
+    artwork: [{ src: artworkUrl, sizes: "512x512" }]
+  });
+}
+
+function setStationArtwork(station) {
+  const logoUrl = getSafeArtworkUrl(station.favicon);
+  radioCover.onerror = () => {
+    radioCover.onerror = null;
+    radioCover.src = DEFAULT_RADIO_ARTWORK;
+    updateMediaMetadata(station, DEFAULT_RADIO_ARTWORK);
+  };
+  radioCover.src = logoUrl || DEFAULT_RADIO_ARTWORK;
+  updateMediaMetadata(station, logoUrl || DEFAULT_RADIO_ARTWORK);
+}
+
+function setMediaPlaybackState(state) {
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = state;
+}
+
+function setMediaActionHandler(action, handler) {
+  if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setActionHandler !== "function") return;
+  try {
+    navigator.mediaSession.setActionHandler(action, handler);
+  } catch (error) {
+    if (error.name !== "NotSupportedError") throw error;
+  }
 }
 
 function renderLastStation() {
@@ -223,6 +291,11 @@ function stationFavoriteId(station) {
   return identifier || getHttpsStream(station);
 }
 
+function stationHasShareableUuid(station) {
+  return typeof station.stationuuid === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(station.stationuuid);
+}
+
 function isSpanishStation(station) {
   const languages = Array.isArray(station.language)
     ? station.language.join(",")
@@ -275,6 +348,7 @@ function renderStations(stations) {
         name: stationName,
         countrycode: String(station.countrycode || "").slice(0, 2),
         language: String(station.language || (spanishOnly ? "Spanish" : "")).slice(0, 100),
+        favicon: getSafeArtworkUrl(station.favicon),
         url_resolved: getHttpsStream(station),
         votes: Number(station.votes) || 0,
         lastcheckok: 1
@@ -286,6 +360,20 @@ function renderStations(stations) {
     });
     updateStationFavoriteButton(favoriteButton, favoriteId);
 
+    if (stationHasShareableUuid(station)) {
+      const shareButton = document.createElement("button");
+      shareButton.className = "station-share-button";
+      shareButton.type = "button";
+      shareButton.textContent = "Copiar enlace";
+      shareButton.setAttribute("aria-label", `Copiar enlace directo de ${stationName}`);
+      shareButton.addEventListener("click", () => {
+        void window.copyDel27DeepLink?.("radio", station.stationuuid);
+      });
+      item.append(info, votes, favoriteButton, shareButton);
+    } else {
+      item.append(info, votes, favoriteButton);
+    }
+
     const playButton = document.createElement("button");
     playButton.className = "button button-primary station-play";
     playButton.type = "button";
@@ -293,13 +381,14 @@ function renderStations(stations) {
     playButton.setAttribute("aria-label", `Escuchar ${stationName}`);
     playButton.addEventListener("click", () => playStation(station, index));
 
-    item.append(info, votes, favoriteButton, playButton);
+    item.append(playButton);
     stationList.append(item);
   }
 }
 
 function updateStationFavoriteButton(button, favoriteId) {
   const favorite = hasFavorite("stations", favoriteId);
+  button.dataset.favoriteId = favoriteId;
   button.textContent = favorite ? "★" : "☆";
   button.classList.toggle("is-favorite", favorite);
   button.setAttribute("aria-pressed", String(favorite));
@@ -468,9 +557,11 @@ function playStation(station, stationIndex) {
   }
   selectedStation = { station: safeStation, stationIndex };
   nowPlaying.textContent = safeStation.name;
+  setStationArtwork(safeStation);
   setPlayerStatus("Conectando con la emisora…", "loading");
   updatePlayerButtons();
   markPlayingStation(stationIndex);
+  window.updateDel27RadioTitle?.(safeStation.name, false);
   void startPlayback();
 }
 
@@ -507,40 +598,88 @@ radioFavoritesFilter.addEventListener("click", () => {
   loadStations();
 });
 
-playToggle.addEventListener("click", () => {
-  if (audioPlayer.paused) startPlayback();
-  else {
-    automaticReconnect = false;
-    clearReconnectTimers();
-    audioPlayer.pause();
+function pausePlayback() {
+  automaticReconnect = false;
+  clearReconnectTimers();
+  audioPlayer.pause();
+}
+
+function updateSleepTimer() {
+  if (!sleepTimerDeadline) return;
+  const seconds = Math.max(0, Math.ceil((sleepTimerDeadline - Date.now()) / 1000));
+  if (!seconds) {
+    cancelSleepTimer();
+    stopPlayback();
+    window.showToast("Temporizador finalizado: radio detenida.");
+    return;
   }
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  sleepTimerCountdown.textContent = `Apagado en ${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(2, "0")}`;
+}
+
+function cancelSleepTimer() {
+  window.clearInterval(sleepTimerInterval);
+  sleepTimerInterval = 0;
+  sleepTimerDeadline = 0;
+  sleepTimerCountdown.hidden = true;
+  sleepTimerCountdown.textContent = "";
+  sleepTimerCancel.hidden = true;
+  sleepTimerSelect.value = "0";
+}
+
+sleepTimerSelect.addEventListener("change", () => {
+  const minutes = Number(sleepTimerSelect.value);
+  cancelSleepTimer();
+  if (![15, 30, 60].includes(minutes)) return;
+  sleepTimerDeadline = Date.now() + minutes * 60 * 1000;
+  sleepTimerCountdown.hidden = false;
+  sleepTimerCancel.hidden = false;
+  updateSleepTimer();
+  sleepTimerInterval = window.setInterval(updateSleepTimer, 1000);
+});
+sleepTimerCancel.addEventListener("click", cancelSleepTimer);
+
+playToggle.addEventListener("click", () => {
+  if (audioPlayer.paused) void startPlayback();
+  else pausePlayback();
 });
 
 resumeLastStationButton.addEventListener("click", () => {
   if (lastPlayedStation) playStation(lastPlayedStation, -1);
 });
 
-stopButton.addEventListener("click", () => {
+function stopPlayback() {
+  cancelSleepTimer();
   automaticReconnect = false;
   clearReconnectTimers();
   reconnectAttempts = 0;
   reconnectExhausted = false;
+  selectedStation = null;
   audioPlayer.pause();
   audioPlayer.removeAttribute("src");
   audioPlayer.load();
-  selectedStation = null;
   nowPlaying.textContent = "Sin emisora seleccionada";
+  radioCover.src = DEFAULT_RADIO_ARTWORK;
+  if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
+  setMediaPlaybackState("none");
+  window.updateDel27RadioTitle?.("", false);
   setPlayerStatus("Reproducción detenida.");
   setLiveIndicator(false);
   updatePlayerButtons();
   markPlayingStation(-1);
-});
+  broadcastRadioPlayback(null, false);
+}
+
+stopButton.addEventListener("click", stopPlayback);
 
 volumeControl.addEventListener("input", () => {
   audioPlayer.volume = Number(volumeControl.value);
+  audioEqualizer.style.setProperty("--volume-scale", String(Math.max(0.15, audioPlayer.volume)));
 });
 
 audioPlayer.volume = Number(volumeControl.value);
+audioEqualizer.style.setProperty("--volume-scale", String(Math.max(0.15, audioPlayer.volume)));
 audioPlayer.addEventListener("loadstart", () => {
   audioEqualizer.classList.remove("is-active");
   setLiveIndicator(false);
@@ -565,10 +704,17 @@ audioPlayer.addEventListener("playing", () => {
   audioEqualizer.classList.add("is-active");
   setLiveIndicator(true);
   setPlayerStatus("En emisión");
+  if (selectedStation) {
+    updateMediaMetadata(selectedStation.station, radioCover.src || DEFAULT_RADIO_ARTWORK);
+    window.updateDel27RadioTitle?.(selectedStation.station.name, true);
+  }
+  setMediaPlaybackState("playing");
   updatePlayerButtons();
   if (selectedStation) {
     markPlayingStation(selectedStation.stationIndex);
     savePlayedStation(selectedStation.station);
+    recordStationListen(selectedStation.station);
+    broadcastRadioPlayback(selectedStation.station, true);
   }
   stablePlaybackTimer = window.setTimeout(() => {
     if (!audioPlayer.paused) {
@@ -581,6 +727,14 @@ audioPlayer.addEventListener("pause", () => {
   audioEqualizer.classList.remove("is-active");
   setLiveIndicator(false);
   if (selectedStation && !automaticReconnect) setPlayerStatus("En pausa");
+  if (selectedStation) {
+    updateMediaMetadata(selectedStation.station, radioCover.src || DEFAULT_RADIO_ARTWORK);
+    window.updateDel27RadioTitle?.(selectedStation.station.name, false);
+    setMediaPlaybackState("paused");
+    broadcastRadioPlayback(selectedStation.station, false);
+  } else {
+    setMediaPlaybackState("none");
+  }
   updatePlayerButtons();
   if (selectedStation) markPlayingStation(selectedStation.stationIndex);
 });
@@ -590,7 +744,9 @@ audioPlayer.addEventListener("error", () => {
   if (selectedStation) {
     setPlayerStatus("La emisora no responde o el formato no es compatible.", "error");
     scheduleReconnect();
+    window.updateDel27RadioTitle?.(selectedStation.station.name, false);
   }
+  setMediaPlaybackState("paused");
   updatePlayerButtons();
   if (selectedStation) markPlayingStation(selectedStation.stationIndex);
 });
@@ -603,7 +759,99 @@ renderRecentStations();
 if (lastPlayedStation) {
   nowPlaying.textContent = lastPlayedStation.name;
   setPlayerStatus("Última emisora guardada. Pulsa reproducir para reanudarla.");
+  setStationArtwork(lastPlayedStation);
+}
+if ("mediaSession" in navigator) {
+  setMediaActionHandler("play", () => {
+    if (selectedStation) void startPlayback();
+  });
+  setMediaActionHandler("pause", () => {
+    pausePlayback();
+  });
+  setMediaActionHandler("stop", stopPlayback);
 }
 updatePlayerButtons();
+
+subscribeStateChanges((change) => {
+  if (!change.remote) return;
+  if (change.type === "favorites") {
+    if (radioFavoritesOnly) void loadStations();
+    else {
+      for (const button of stationList.querySelectorAll(".favorite-toggle")) {
+        updateStationFavoriteButton(button, button.dataset.favoriteId);
+      }
+    }
+  } else if (change.type === "last-station") {
+    lastPlayedStation = change.value;
+    renderLastStation();
+  } else if (change.type === "radio-history") {
+    recentStations = change.value;
+    renderRecentStations();
+  } else if (change.type === "radio-playback" && change.remote) {
+    if (change.playing && change.station) {
+      if (audioPlayer.src && !audioPlayer.paused) pausePlayback();
+      remotePlaybackSource = change.source;
+      remotePlaybackStationId = change.station.stationuuid;
+      selectedStation = { station: change.station, stationIndex: -1 };
+      nowPlaying.textContent = change.station.name;
+      setStationArtwork(change.station);
+      setPlayerStatus("Esta emisora se está reproduciendo en otra pestaña. Pulsa reproducir para escucharla aquí.");
+      setLiveIndicator(false);
+      audioEqualizer.classList.remove("is-active");
+      updatePlayerButtons();
+      markPlayingStation(-1);
+      window.updateDel27RadioTitle?.(change.station.name, false);
+      setMediaPlaybackState("paused");
+    } else if (change.source === remotePlaybackSource) {
+      remotePlaybackSource = "";
+      if (
+        selectedStation &&
+        selectedStation.station.stationuuid === remotePlaybackStationId &&
+        audioPlayer.paused
+      ) setPlayerStatus("La emisora dejó de sonar en la otra pestaña.");
+      remotePlaybackStationId = "";
+    }
+  }
+});
+
+window.addEventListener("del27:deep-link-radio", async (event) => {
+  const uuid = event.detail?.uuid;
+  if (typeof uuid !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid)) {
+    window.showToast("El identificador de la emisora no es válido.");
+    return;
+  }
+  requestController?.abort();
+  requestController = new AbortController();
+  const { signal } = requestController;
+  stationList.setAttribute("aria-busy", "true");
+  setRadioStatus("Buscando la emisora del enlace directo…", "loading");
+  try {
+    const results = await requestStations(`/json/stations/byuuid/${encodeURIComponent(uuid)}`, signal);
+    if (signal.aborted) return;
+    const station = getActiveHttpsStations(results).find((candidate) =>
+      candidate.stationuuid.toLowerCase() === uuid.toLowerCase()
+    );
+    if (!station) {
+      renderStations([]);
+      setRadioStatus("La emisora no está disponible o ya no ofrece un flujo HTTPS activo.", "empty");
+      return;
+    }
+    if (!audioPlayer.paused) pausePlayback();
+    selectedStation = { station, stationIndex: -1 };
+    nowPlaying.textContent = station.name;
+    setStationArtwork(station);
+    setPlayerStatus("Enlace preparado. Pulsa reproducir para escuchar la emisora.");
+    updatePlayerButtons();
+    markPlayingStation(-1);
+    renderStations([station]);
+    setRadioStatus("Emisora preparada sin iniciar la reproducción.", "");
+    window.updateDel27RadioTitle?.(station.name, false);
+  } catch (error) {
+    if (error.name !== "AbortError") setRadioStatus(error.message, "error");
+  } finally {
+    if (!signal.aborted) stationList.setAttribute("aria-busy", "false");
+  }
+});
 
 loadStations();
