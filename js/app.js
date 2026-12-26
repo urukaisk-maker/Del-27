@@ -32,11 +32,34 @@ let toastTimer = 0;
 let countdownTitle = "00d 00:00:00";
 let countdownFinished = false;
 let lastAppBadgeDays = -1;
+let lowBatteryMode = false;
 let currentRadioTitle = "";
 let radioIsPlaying = false;
 let appSettings = getSettings();
 let waitingRoomTimer = 0;
 let waitingRoomQuoteIndex = 0;
+const connectionSaveStatus = document.getElementById("connection-save-status");
+const networkConnection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+
+function scheduleIdleTask(callback, timeout = 1200) {
+  if (typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(callback, { timeout });
+  } else {
+    window.setTimeout(callback, 0);
+  }
+}
+
+function updateConnectionSaveStatus() {
+  const effectiveType = networkConnection?.effectiveType;
+  connectionSaveStatus.hidden = !(
+    networkConnection?.saveData === true ||
+    effectiveType === "slow-2g" ||
+    effectiveType === "2g"
+  );
+}
+
+networkConnection?.addEventListener?.("change", updateConnectionSaveStatus);
+updateConnectionSaveStatus();
 
 function showToast(message) {
   toastRegion.textContent = message;
@@ -263,8 +286,9 @@ function updateAttractTimer() {
     return;
   }
   attractTimer = window.setTimeout(() => {
+    if (document.hidden) return;
     document.body.classList.add("attract-mode");
-    if (!reducedMotion && !appSettings.reduceStimuli && !ambientFireworksTimer) {
+    if (!reducedMotion && !appSettings.reduceStimuli && !document.hidden && !ambientFireworksTimer) {
       ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
     }
   }, 120000);
@@ -470,6 +494,16 @@ function updateLocalStatsUI() {
   }
 }
 
+let localStatsUpdateScheduled = false;
+function scheduleLocalStatsUpdate() {
+  if (localStatsUpdateScheduled) return;
+  localStatsUpdateScheduled = true;
+  scheduleIdleTask(() => {
+    localStatsUpdateScheduled = false;
+    updateLocalStatsUI();
+  });
+}
+
 subscribeStateChanges((change) => {
   if (change.type === "settings") {
     const previousTimezone = appSettings.countdownTimezone;
@@ -520,17 +554,17 @@ subscribeStateChanges((change) => {
           !customMilestones.some((milestone) => milestone.id === activeCountdownTarget?.id)) {
         selectCountdownTarget(getPrimaryCountdownTarget());
       }
-      updateLocalStatsUI();
+      scheduleLocalStatsUpdate();
       renderWishes();
     }
   } else if (change.type === "stats" || change.type === "wishes") {
-    updateLocalStatsUI();
+    scheduleLocalStatsUpdate();
     if (change.type === "wishes") renderWishes();
   } else if (change.type === "milestones") {
     renderCustomMilestones(change.value);
   }
 });
-updateLocalStatsUI();
+scheduleLocalStatsUpdate();
 
 window.updateDel27RadioTitle = (stationName, isPlaying) => {
   currentRadioTitle = typeof stationName === "string"
@@ -1125,7 +1159,49 @@ const context = canvas.getContext("2d");
 let particles = [];
 let ambientLights = [];
 let animationFrame = 0;
+let animationFrameTimeout = 0;
 let lastFrame = 0;
+
+function getVisualProfile() {
+  const memory = Number(navigator.deviceMemory) || 4;
+  const cores = Number(navigator.hardwareConcurrency) || 4;
+  const narrowScreen = window.innerWidth < 640;
+  let scale = narrowScreen ? 0.75 : 1;
+  if (memory <= 2) scale *= 0.55;
+  else if (memory <= 4) scale *= 0.8;
+  if (cores <= 2) scale *= 0.65;
+  if (lowBatteryMode) scale *= 0.55;
+  return {
+    fps: lowBatteryMode || scale < 0.5 ? 24 : narrowScreen ? 36 : 60,
+    maxParticles: Math.max(96, Math.floor(600 * scale)),
+    burstLimit: Math.max(1, Math.min(6, Math.round(6 * scale))),
+    sparks: Math.max(12, Math.floor(44 * scale)),
+    stars: Math.max(10, Math.floor(42 * scale)),
+    ambientLights: Math.max(6, Math.floor(28 * scale))
+  };
+}
+
+function scheduleVisualFrame() {
+  if (animationFrame || animationFrameTimeout || document.hidden) return;
+  const frameDelay = 1000 / getVisualProfile().fps;
+  const remainingDelay = lastFrame ? frameDelay - (performance.now() - lastFrame) : 0;
+  if (remainingDelay > 8) {
+    animationFrameTimeout = window.setTimeout(() => {
+      animationFrameTimeout = 0;
+      if (!document.hidden) animationFrame = requestAnimationFrame(animateFireworks);
+    }, remainingDelay);
+  } else {
+    animationFrame = requestAnimationFrame(animateFireworks);
+  }
+}
+
+function cancelVisualFrame() {
+  if (animationFrame) cancelAnimationFrame(animationFrame);
+  if (animationFrameTimeout) window.clearTimeout(animationFrameTimeout);
+  animationFrame = 0;
+  animationFrameTimeout = 0;
+  lastFrame = 0;
+}
 
 function resizeCanvas() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
@@ -1135,13 +1211,17 @@ function resizeCanvas() {
   canvas.style.width = `${width}px`;
   canvas.style.height = `${window.innerHeight}px`;
   if (context) context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  if (!reducedMotion && !appSettings.reduceStimuli && ambientLights.length === 0) {
-    ambientLights = Array.from({ length: 28 }, () => ({
+  const targetAmbientLights = !reducedMotion && !appSettings.reduceStimuli
+    ? getVisualProfile().ambientLights
+    : 0;
+  if (ambientLights.length > targetAmbientLights) ambientLights.length = targetAmbientLights;
+  while (ambientLights.length < targetAmbientLights) {
+    ambientLights.push({
       x: Math.random(),
       y: Math.random(),
       phase: Math.random() * Math.PI * 2,
       radius: 0.6 + Math.random() * 1.2
-    }));
+    });
   }
 }
 
@@ -1150,18 +1230,16 @@ function applyReduceStimuli(enabled) {
     stopAmbientFireworks();
     particles = [];
     ambientLights = [];
-    if (animationFrame) cancelAnimationFrame(animationFrame);
-    animationFrame = 0;
-    lastFrame = 0;
+    cancelVisualFrame();
     context?.clearRect(0, 0, canvas.clientWidth, window.innerHeight);
-  } else if (partyMode && !reducedMotion && !ambientFireworksTimer) {
-    ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
-    animationFrame = requestAnimationFrame(animateFireworks);
+  } else if (partyMode && !reducedMotion && !document.hidden) {
+    resumeVisualEffects();
   }
 }
 
 function launchFireworks(burstCount = 1) {
-  if (!context || appSettings.reduceStimuli) return;
+  if (!context || appSettings.reduceStimuli || document.hidden) return;
+  const profile = getVisualProfile();
   const themePalette = {
     "naranja-clasico": ["#ff6a00", "#ff9a2f", "#ffd166", "#fff0b3"],
     "neon-lava": ["#ff4500", "#ff6a00", "#ff9d00", "#ffe0a3"],
@@ -1176,10 +1254,10 @@ function launchFireworks(burstCount = 1) {
   };
   const colors = stylePalette[appSettings.fireworkStyle] || stylePalette.clasico;
   const viewportWidth = canvas.clientWidth;
-  const safeBurstCount = Math.min(burstCount, reducedMotion ? 1 : 6);
+  const safeBurstCount = Math.min(burstCount, reducedMotion ? 1 : profile.burstLimit);
   for (let burst = 0; burst < safeBurstCount; burst += 1) {
     if (appSettings.fireworkStyle === "estrellas") {
-      const count = reducedMotion ? 6 : 42;
+      const count = reducedMotion ? 6 : profile.stars;
       for (let index = 0; index < count; index += 1) {
         particles.push({
           type: "star",
@@ -1197,7 +1275,7 @@ function launchFireworks(burstCount = 1) {
     }
     const centerX = viewportWidth * (0.15 + Math.random() * 0.7);
     const centerY = window.innerHeight * (0.12 + Math.random() * 0.5);
-    const count = reducedMotion ? 6 : 44;
+    const count = reducedMotion ? 6 : profile.sparks;
     for (let index = 0; index < count; index += 1) {
       const angle = (Math.PI * 2 * index) / count + Math.random() * 0.08;
       const speed = 1.1 + Math.random() * (reducedMotion ? 0.45 : 4.2);
@@ -1214,13 +1292,15 @@ function launchFireworks(burstCount = 1) {
       });
     }
   }
-  if (particles.length > 600) particles.splice(0, particles.length - 600);
-  if (!animationFrame) animationFrame = requestAnimationFrame(animateFireworks);
+  if (particles.length > profile.maxParticles) particles.splice(0, particles.length - profile.maxParticles);
+  scheduleVisualFrame();
 }
 
 function launchConfetti(count = reducedMotion ? 8 : 100) {
-  if (!context || appSettings.reduceStimuli) return;
-  const safeCount = Math.min(count, reducedMotion ? 8 : 120);
+  if (!context || appSettings.reduceStimuli || document.hidden) return;
+  const profile = getVisualProfile();
+  const safeCount = Math.min(count, reducedMotion ? 8 : 120, profile.maxParticles - particles.length);
+  if (safeCount <= 0) return;
   const palette = {
     "naranja-clasico": ["#ff6a00", "#ff9a2f", "#ffd166", "#fff0b3"],
     "neon-lava": ["#ff4500", "#ff6a00", "#ff9d00", "#ffe0a3"],
@@ -1242,16 +1322,21 @@ function launchConfetti(count = reducedMotion ? 8 : 100) {
       color: colors[Math.floor(Math.random() * colors.length)]
     });
   }
-  if (particles.length > 600) particles.splice(0, particles.length - 600);
-  if (!animationFrame) animationFrame = requestAnimationFrame(animateFireworks);
+  if (particles.length > profile.maxParticles) particles.splice(0, particles.length - profile.maxParticles);
+  scheduleVisualFrame();
 }
 
 function animateFireworks(timestamp) {
-  if (!context) {
-    animationFrame = 0;
+  animationFrame = 0;
+  if (document.hidden) {
+    lastFrame = 0;
     return;
   }
-  const elapsed = lastFrame ? Math.min((timestamp - lastFrame) / 16.67, 2) : 1;
+  if (!context) {
+    return;
+  }
+  const profile = getVisualProfile();
+  const elapsed = lastFrame ? Math.min((timestamp - lastFrame) / (1000 / profile.fps), 2) : 1;
   lastFrame = timestamp;
   context.clearRect(0, 0, canvas.clientWidth, window.innerHeight);
   particles = particles.filter((particle) => particle.life > 0);
@@ -1300,9 +1385,8 @@ function animateFireworks(timestamp) {
   }
   context.globalAlpha = 1;
   if (particles.length || (partyMode && !reducedMotion && !appSettings.reduceStimuli)) {
-    animationFrame = requestAnimationFrame(animateFireworks);
+    scheduleVisualFrame();
   } else {
-    animationFrame = 0;
     lastFrame = 0;
     context.clearRect(0, 0, canvas.clientWidth, window.innerHeight);
   }
@@ -1316,20 +1400,18 @@ motionPreference.addEventListener?.("change", (event) => {
     attractTimer = 0;
     particles = [];
     ambientLights = [];
-    if (animationFrame) cancelAnimationFrame(animationFrame);
-    animationFrame = 0;
-    lastFrame = 0;
+    cancelVisualFrame();
     context?.clearRect(0, 0, canvas.clientWidth, window.innerHeight);
-  } else if (partyMode && !appSettings.reduceStimuli && !ambientFireworksTimer) {
+  } else if (partyMode && !appSettings.reduceStimuli && !document.hidden) {
     resizeCanvas();
-    ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
-    animationFrame = requestAnimationFrame(animateFireworks);
+    resumeVisualEffects();
   }
 });
 
 document.getElementById("launch-fireworks").addEventListener("click", () => launchFireworks());
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
+void monitorBattery();
 selectCountdownTarget(getPrimaryCountdownTarget());
 updateClocks();
 window.setInterval(updateCountdown, 1000);
@@ -1507,7 +1589,7 @@ anniversaryNext.addEventListener("click", () => {
   if (anniversaryIndex < anniversaryEvents.length - 1) renderAnniversary(anniversaryIndex + 1);
 });
 
-loadAnniversaries();
+scheduleIdleTask(() => void loadAnniversaries(), 1800);
 
 const tvModeButton = document.getElementById("tv-mode-toggle");
 const simulateArrivalButton = document.getElementById("simulate-arrival");
@@ -1581,6 +1663,44 @@ function stopAmbientFireworks() {
   ambientFireworksTimer = 0;
 }
 
+function pauseVisualEffects() {
+  stopAmbientFireworks();
+  cancelVisualFrame();
+}
+
+function resumeVisualEffects() {
+  if (document.hidden) return;
+  if (partyMode && !reducedMotion && !appSettings.reduceStimuli && !ambientFireworksTimer) {
+    ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
+  }
+  if (particles.length || (partyMode && !reducedMotion && !appSettings.reduceStimuli)) {
+    scheduleVisualFrame();
+  }
+}
+
+async function monitorBattery() {
+  if (typeof navigator.getBattery !== "function") return;
+  try {
+    const battery = await navigator.getBattery();
+    const updateBudget = () => {
+      const nextMode = battery.level < 0.2 && !battery.charging;
+      if (nextMode === lowBatteryMode) return;
+      lowBatteryMode = nextMode;
+      const profile = getVisualProfile();
+      if (particles.length > profile.maxParticles) {
+        particles.splice(0, particles.length - profile.maxParticles);
+      }
+      resizeCanvas();
+      if (partyMode) resumeVisualEffects();
+    };
+    battery.addEventListener("levelchange", updateBudget);
+    battery.addEventListener("chargingchange", updateBudget);
+    updateBudget();
+  } catch {
+    lowBatteryMode = false;
+  }
+}
+
 async function stopPartyMode() {
   if (!partyMode) return;
   partyMode = false;
@@ -1627,10 +1747,7 @@ async function startPartyMode({ requestFullscreen = true, updateHash = true } = 
   tvModeButton.textContent = requestFullscreen ? "Salir del Modo Fiesta" : "Activar pantalla completa";
   activateTab(tabs[0], false, false);
   if (updateHash) setHashRoute("tv");
-  if (!reducedMotion && !appSettings.reduceStimuli && !ambientFireworksTimer) {
-    ambientFireworksTimer = window.setInterval(() => launchFireworks(1), 2800);
-  }
-  if (!reducedMotion && !appSettings.reduceStimuli && !animationFrame) animationFrame = requestAnimationFrame(animateFireworks);
+  resumeVisualEffects();
   updateAttractTimer();
 
   if (requestFullscreen) await enterPartyFullscreen();
@@ -2065,7 +2182,13 @@ document.addEventListener("fullscreenchange", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
-  if ((partyMode || appSettings.wakeLockEnabled) && document.visibilityState === "visible") void acquireWakeLock();
+  if (document.hidden) {
+    pauseVisualEffects();
+    return;
+  }
+  resumeVisualEffects();
+  if (partyMode) updateAttractTimer();
+  if (partyMode || appSettings.wakeLockEnabled) void acquireWakeLock();
 });
 
 countdownOnlyToggle.addEventListener("click", () => {
@@ -2290,17 +2413,22 @@ const guestModeToggle = document.getElementById("guest-mode-toggle");
 const settingsThemeSelect = document.getElementById("settings-theme-select");
 const wakeLockToggle = document.getElementById("wake-lock-toggle");
 const attractToggle = document.getElementById("attract-toggle");
+const idleDetectionToggle = document.getElementById("idle-detection-toggle");
 const reduceStimuliToggle = document.getElementById("reduce-stimuli-toggle");
 const equalizerStyleSelect = document.getElementById("equalizer-style-select");
 const countdownSpeechToggle = document.getElementById("countdown-speech-toggle");
 const settingsStatus = document.getElementById("settings-status");
 let settingsReturnFocus = null;
 let settingsCloseTimer = 0;
+let idleDetector = null;
+let idleDetectionEnabled = false;
+let idleDetectionGeneration = 0;
 guestModeToggle.checked = getGuestMode();
 settingsThemeSelect.value = appSettings.theme;
 wakeLockToggle.checked = appSettings.wakeLockEnabled;
 attractToggle.checked = appSettings.attractEnabled;
 partyAttractToggle.checked = appSettings.attractEnabled;
+idleDetectionToggle.disabled = typeof window.IdleDetector !== "function";
 
 function closeSettingsDialog() {
   if (!settingsDialog.open || settingsCloseTimer) return;
@@ -2485,6 +2613,50 @@ function setAttractPreference(enabled) {
 }
 attractToggle.addEventListener("change", () => setAttractPreference(attractToggle.checked));
 partyAttractToggle.addEventListener("change", () => setAttractPreference(partyAttractToggle.checked));
+async function setIdleDetection(enabled) {
+  const generation = ++idleDetectionGeneration;
+  if (!enabled) {
+    idleDetectionEnabled = false;
+    idleDetector?.stop();
+    idleDetector = null;
+    settingsStatus.textContent = "Detección nativa de inactividad desactivada.";
+    return;
+  }
+  const IdleDetectorClass = window.IdleDetector;
+  if (typeof IdleDetectorClass !== "function") {
+    idleDetectionToggle.checked = false;
+    settingsStatus.textContent = "Este navegador no admite la detección nativa de inactividad.";
+    return;
+  }
+  try {
+    const permission = await IdleDetectorClass.requestPermission();
+    if (generation !== idleDetectionGeneration) return;
+    if (permission !== "granted") throw new Error("Permiso no concedido.");
+    const detector = new IdleDetectorClass();
+    detector.addEventListener("change", () => {
+      if (!idleDetectionEnabled) return;
+      if (detector.userState === "idle" && partyMode && appSettings.attractEnabled) {
+        document.body.classList.add("attract-mode");
+      } else if (detector.userState === "active") {
+        leaveAttractMode();
+      }
+    });
+    await detector.start({ threshold: 120000 });
+    if (generation !== idleDetectionGeneration || !idleDetectionToggle.checked) {
+      detector.stop();
+      return;
+    }
+    idleDetector = detector;
+    idleDetectionEnabled = true;
+    settingsStatus.textContent = "Detección nativa activada; el temporizador habitual sigue disponible.";
+  } catch {
+    if (generation !== idleDetectionGeneration) return;
+    idleDetectionEnabled = false;
+    idleDetectionToggle.checked = false;
+    settingsStatus.textContent = "No se pudo activar la detección nativa. El temporizador habitual seguirá funcionando.";
+  }
+}
+idleDetectionToggle.addEventListener("change", () => void setIdleDetection(idleDetectionToggle.checked));
 document.getElementById("reset-local-stats").addEventListener("click", () => {
   if (!resetLocalStats()) {
     settingsStatus.textContent = "No se pudieron reiniciar las estadísticas locales.";
@@ -2494,11 +2666,8 @@ document.getElementById("reset-local-stats").addEventListener("click", () => {
   settingsStatus.textContent = "Estadísticas locales reiniciadas. Los deseos guardados se conservan.";
 });
 
-document.getElementById("export-user-data").addEventListener("click", () => {
-  const data = exportUserData();
-  const fileUrl = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {
-    type: "application/json"
-  }));
+function downloadUserData(blob) {
+  const fileUrl = URL.createObjectURL(blob);
   const download = document.createElement("a");
   download.href = fileUrl;
   download.download = `del-27-datos-${new Date().toISOString().slice(0, 10)}.json`;
@@ -2507,19 +2676,43 @@ document.getElementById("export-user-data").addEventListener("click", () => {
   download.click();
   download.remove();
   window.setTimeout(() => URL.revokeObjectURL(fileUrl), 1000);
-  settingsStatus.textContent = "Exportación JSON preparada.";
-});
+}
+
+async function exportUserDataFile() {
+  const data = exportUserData();
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: "application/json"
+  });
+  if (typeof window.showSaveFilePicker !== "function") {
+    downloadUserData(blob);
+    settingsStatus.textContent = "Exportación JSON preparada mediante descarga.";
+    return;
+  }
+  try {
+    const handle = await window.showSaveFilePicker({
+      suggestedName: `del-27-datos-${new Date().toISOString().slice(0, 10)}.json`,
+      types: [{ description: "Archivo JSON", accept: { "application/json": [".json"] } }]
+    });
+    const writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    settingsStatus.textContent = "Datos exportados al archivo seleccionado.";
+  } catch (error) {
+    if (error?.name === "AbortError") return;
+    downloadUserData(blob);
+    settingsStatus.textContent = "No se pudo guardar con el selector nativo; se inició una descarga JSON.";
+  }
+}
+
+document.getElementById("export-user-data").addEventListener("click", () => void exportUserDataFile());
 
 const importUserDataInput = document.getElementById("import-user-data-file");
-document.getElementById("import-user-data").addEventListener("click", () => importUserDataInput.click());
-importUserDataInput.addEventListener("change", async () => {
-  const file = importUserDataInput.files?.[0];
-  importUserDataInput.value = "";
+async function importUserDataFile(file) {
   if (!file) return;
   if (file.size > 1024 * 1024) {
     settingsStatus.textContent = "El archivo supera el tamaño máximo de 1 MB.";
     showToast(settingsStatus.textContent);
-    return;
+    return false;
   }
   try {
     const contents = await file.text();
@@ -2528,10 +2721,37 @@ importUserDataInput.addEventListener("change", async () => {
       ? "Datos importados correctamente."
       : "No se importaron los datos. Comprueba el formato del archivo.";
     if (imported) showToast("Datos de DEL 27 importados.");
+    return imported;
   } catch {
     settingsStatus.textContent = "El archivo no contiene un JSON válido.";
     showToast(settingsStatus.textContent);
+    return false;
   }
+}
+
+async function chooseUserDataFile() {
+  if (typeof window.showOpenFilePicker !== "function") {
+    importUserDataInput.click();
+    return;
+  }
+  try {
+    const [handle] = await window.showOpenFilePicker({
+      multiple: false,
+      types: [{ description: "Archivo JSON", accept: { "application/json": [".json"] } }]
+    });
+    if (handle) await importUserDataFile(await handle.getFile());
+  } catch (error) {
+    if (error?.name === "AbortError") return;
+    settingsStatus.textContent = "No se pudo abrir el selector nativo; se usará el selector habitual.";
+    importUserDataInput.click();
+  }
+}
+
+document.getElementById("import-user-data").addEventListener("click", () => void chooseUserDataFile());
+importUserDataInput.addEventListener("change", async () => {
+  const file = importUserDataInput.files?.[0];
+  importUserDataInput.value = "";
+  await importUserDataFile(file);
 });
 
 const wishForm = document.getElementById("wish-form");

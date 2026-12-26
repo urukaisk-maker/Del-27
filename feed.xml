@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Novedades DEL 27</title>
+    <link>https://urukaisk-maker.github.io/Del-27/</link>
+    <description>Actualizaciones de DEL 27 — Bienvenida 2027.</description>
+    <language>es</language>
+    <lastBuildDate>Sat, 26 Dec 2026 17:41:00 +0100</lastBuildDate>
+    <generator>DEL 27 · Feed estático desde CHANGELOG.md</generator>
+    <item>
+      <title>En preparación: mejoras de rendimiento, PWA y seguridad CI</title>
+      <link>https://urukaisk-maker.github.io/Del-27/</link>
+      <guid isPermaLink="false">del-27-unreleased-performance-pwa-ci</guid>
+      <pubDate>Sat, 26 Dec 2026 17:41:00 +0100</pubDate>
+      <description><![CDATA[
+        Navigation Preload, metadatos PWA y SEO, favicon y novedades RSS.
+        Optimización de animaciones y renderizado, ahorro de datos, APIs nativas
+        para exportar e importar y validaciones automatizadas de seguridad y rutas.
+      ]]></description>
+    </item>
+    <item>
+      <title>DEL 27 v17: accesibilidad, audio y ajustes de privacidad</title>
+      <link>https://urukaisk-maker.github.io/Del-27/</link>
+      <guid isPermaLink="false">del-27-v17-2026-12-26</guid>
+      <pubDate>Sat, 26 Dec 2026 00:00:00 +0100</pubDate>
+      <description><![CDATA[
+        Nuevos controles de radio, accesibilidad, ajustes de privacidad,
+        sala de espera para TV y mejoras de PWA.
+      ]]></description>
+    </item>
+  </channel>
+</rss>

@@ -13,6 +13,7 @@
   "launch_handler": {
     "client_mode": "focus-existing"
   },
+  "handle_links": "preferred",
   "background_color": "#070709",
   "theme_color": "#ff6a00",
   "share_target": {

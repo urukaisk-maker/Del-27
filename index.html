@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#ff6a00">
+    <meta name="theme-color" content="#ff6a00" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#070709" media="(prefers-color-scheme: dark)">
     <meta name="description" content="Celebra la llegada de 2027 con cuenta atrás, relojes del mundo, radio en directo, vídeos gratuitos y Modo Fiesta.">
     <meta name="author" content="Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
     <meta property="og:title" content="DEL 27 — Bienvenida 2027 | Manuel Casimiro Carrasco — Urukais KLick — urukais.com">
@@ -22,6 +23,7 @@
     <meta name="twitter:image" content="https://urukaisk-maker.github.io/Del-27/assets/og-del27.png">
     <title>DEL 27 — Bienvenida 2027</title>
     <link rel="canonical" href="https://urukaisk-maker.github.io/Del-27/">
+    <link rel="alternate" type="application/rss+xml" title="Novedades DEL 27" href="./feed.xml">
     <link rel="preconnect" href="https://de1.api.radio-browser.info" crossorigin>
     <link rel="preconnect" href="https://nl1.api.radio-browser.info" crossorigin>
     <link rel="preconnect" href="https://at1.api.radio-browser.info" crossorigin>
@@ -36,27 +38,41 @@
     <link rel="dns-prefetch" href="//www.youtube-nocookie.com">
     <link rel="manifest" href="./manifest.json">
     <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+    <link rel="icon" href="./assets/favicon.ico" sizes="any" type="image/x-icon">
     <link rel="icon" href="./assets/icon-192.png" sizes="192x192" type="image/png">
     <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" sizes="180x180">
     <link rel="stylesheet" href="./css/styles.css">
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Event",
-        "name": "Llegada de 2027 — DEL 27",
-        "description": "Celebración virtual para dar la bienvenida al año 2027.",
-        "startDate": "2027-01-01T00:00:00+01:00",
-        "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
-        "location": {
-          "@type": "VirtualLocation",
-          "url": "https://urukaisk-maker.github.io/Del-27/"
-        },
-        "organizer": {
-          "@type": "Organization",
-          "name": "Urukais KLick",
-          "url": "https://urukais.com"
-        },
-        "url": "https://urukaisk-maker.github.io/Del-27/"
+        "@graph": [
+          {
+            "@type": "Event",
+            "name": "Llegada de 2027 — DEL 27",
+            "description": "Celebración virtual para dar la bienvenida al año 2027.",
+            "startDate": "2027-01-01T00:00:00+01:00",
+            "eventAttendanceMode": "https://schema.org/OnlineEventAttendanceMode",
+            "location": {
+              "@type": "VirtualLocation",
+              "url": "https://urukaisk-maker.github.io/Del-27/"
+            },
+            "organizer": { "@id": "https://urukais.com/#organization" },
+            "url": "https://urukaisk-maker.github.io/Del-27/"
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://urukais.com/#organization",
+            "name": "Urukais KLick",
+            "url": "https://urukais.com"
+          },
+          {
+            "@type": "Person",
+            "@id": "https://urukais.com/#manuel-casimiro-carrasco",
+            "name": "Manuel Casimiro Carrasco",
+            "worksFor": { "@id": "https://urukais.com/#organization" },
+            "url": "https://urukais.com"
+          }
+        ]
       }
     </script>
     <script type="module" src="./js/app.js"></script>
@@ -97,6 +113,7 @@
         <button class="update-button" id="update-reload" type="button">→ Recargar</button>
       </aside>
       <p class="mode-status" id="mode-status" role="status" aria-live="polite" hidden></p>
+      <p class="connection-save-status" id="connection-save-status" role="status" aria-live="polite" hidden>Conexión lenta: modo ahorro</p>
 
       <nav class="main-nav" aria-label="Secciones principales" aria-orientation="horizontal" role="tablist">
         <button class="nav-tab is-active" id="tab-inicio" type="button" role="tab" aria-selected="true" aria-controls="panel-inicio" tabindex="0" data-tab="inicio">Inicio</button>
@@ -319,6 +336,7 @@
             <form class="archive-direct-form" id="archive-direct-form">
               <label class="visually-hidden" for="archive-direct-input">Abrir un identificador o enlace de Internet Archive</label>
               <input id="archive-direct-input" type="text" maxlength="500" placeholder="Identificador o enlace archive.org/details/…" autocomplete="off">
+              <button class="button video-action" id="archive-paste-link" type="button">Pegar enlace</button>
               <button class="button video-action" type="submit">Abrir vídeo de Archive.org</button>
             </form>
             <p class="archive-direct-status" id="archive-direct-status" role="status" aria-live="polite"></p>
@@ -355,6 +373,7 @@
             <form class="youtube-form" id="youtube-form">
               <label class="visually-hidden" for="youtube-input">Pega un enlace o identificador de vídeo de YouTube</label>
               <input id="youtube-input" type="text" inputmode="url" maxlength="500" placeholder="Enlace o identificador de YouTube" autocomplete="off">
+              <button class="button video-action" id="youtube-paste-link" type="button">Pegar enlace</button>
               <button class="button button-primary" type="submit">Reproducir</button>
             </form>
             <p class="youtube-status" id="youtube-status" role="status" aria-live="polite">Se abrirá en un reproductor con privacidad mejorada.</p>
@@ -529,6 +548,11 @@
           <input id="attract-toggle" type="checkbox">
           <span>Salvapantallas automático en Modo Fiesta</span>
         </label>
+        <label class="guest-mode-toggle" for="idle-detection-toggle">
+          <input id="idle-detection-toggle" type="checkbox">
+          <span>Mejora opcional: detectar inactividad del dispositivo</span>
+        </label>
+        <p class="settings-note">La detección nativa solo se solicita si la activas y el navegador la admite; el temporizador de inactividad habitual sigue funcionando sin ella.</p>
         <section class="local-statistics" aria-labelledby="local-statistics-title">
           <h3 id="local-statistics-title">Estadísticas locales</h3>
           <dl class="local-statistics-grid">
@@ -627,7 +651,7 @@
 
     <aside class="audio-dock" aria-label="Mini reproductor">
       <div class="dock-track">
-        <img class="dock-indicator" id="radio-cover" src="./assets/radio-cover.png" alt="" width="42" height="42">
+        <img class="dock-indicator" id="radio-cover" src="./assets/radio-cover.png" alt="" width="42" height="42" decoding="async">
         <div class="audio-equalizer" id="audio-equalizer" aria-hidden="true">
           <span></span><span></span><span></span><span></span><span></span>
           <span></span><span></span><span></span><span></span><span></span>

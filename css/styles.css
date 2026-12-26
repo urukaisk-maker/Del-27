@@ -17,6 +17,19 @@
   --dock-height: 92px;
   --nav-height: 0px;
 }
+.connection-save-status {
+  width: max-content;
+  max-width: min(520px, calc(100% - 28px));
+  margin: 8px auto 0;
+  padding: 7px 12px;
+  border: 1px solid rgba(255, 154, 47, 0.42);
+  border-radius: 999px;
+  background: #101014;
+  color: var(--amber);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+}
 
 * { box-sizing: border-box; }
 
@@ -172,7 +185,7 @@ button, a, label[for] { -webkit-tap-highlight-color: transparent; }
 .nav-tab:hover { color: var(--text); }
 .nav-tab.is-active { border-color: rgba(255, 106, 0, 0.35); background: rgba(255, 106, 0, 0.1); color: var(--amber); }
 
-.tab-panel { padding-block: 40px 72px; animation: enter 360ms ease both; }
+.tab-panel { padding-block: 40px 72px; content-visibility: auto; contain-intrinsic-size: auto 760px; animation: enter 360ms ease both; }
 .tab-panel[hidden] { display: none; }
 @keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
@@ -257,7 +270,7 @@ h2 { margin: 8px 0 0; font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -0.04
 .radio-status[data-state="error"] { color: #ff9a78; }
 .radio-status[data-state="loading"] { color: var(--amber); }
 .station-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
-.station-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); }
+.station-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); contain: layout style paint; }
 .station-info { display: grid; min-width: 0; gap: 5px; }
 .station-name { overflow: hidden; color: var(--text); font-size: 0.9rem; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .station-country { color: var(--muted); font-size: 0.72rem; }
@@ -323,7 +336,7 @@ dialog.is-closing::backdrop { opacity: 0; }
 .video-expand-search { margin-top: 10px; border-color: rgba(255, 106, 0, 0.45); background: var(--surface-raised); color: var(--amber); }
 .video-expand-search[hidden] { display: none; }
 .video-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
-.video-result { display: flex; min-width: 0; align-items: stretch; gap: 8px; }
+.video-result { display: flex; min-width: 0; align-items: stretch; gap: 8px; contain: layout style paint; }
 .video-result-button { display: grid; width: 100%; min-height: 76px; align-content: center; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-raised); color: var(--text); cursor: pointer; text-align: left; }
 .video-result-button { min-width: 0; flex: 1; }
 .video-result-button:hover { border-color: rgba(255, 106, 0, 0.5); }
@@ -819,7 +832,7 @@ body.audio-only-mode.bottom-chrome-hidden .audio-dock {
 .wish-form input[type="text"], .wish-form select { width: 100%; }
 .wish-tools { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(3, minmax(115px, 1fr)); gap: 10px; }
 .wish-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wish-item { display: grid; gap: 12px; padding: 17px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.wish-item { display: grid; gap: 12px; padding: 17px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); contain: layout style paint; }
 .wish-item.is-favorite { border-color: rgba(255, 154, 47, 0.52); }
 .wish-item-heading, .wish-item-meta, .wish-item-actions, .wish-reactions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .wish-item-heading { justify-content: space-between; }
@@ -865,6 +878,15 @@ body.audio-only-mode.bottom-chrome-hidden .audio-dock {
 .grapes-luck[hidden] { display: none; }
 .celebration-export { min-height: 40px; padding-inline: 14px; font-size: 0.78rem; }
 [hidden] { display: none !important; }
+
+.reduce-stimuli *,
+.reduce-stimuli *::before,
+.reduce-stimuli *::after {
+  animation: none !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+.reduce-stimuli body::before { display: none; }
 
 @media (max-width: 700px) {
   .countdown-city-picker { flex-direction: column; }

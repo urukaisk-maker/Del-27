@@ -8,11 +8,23 @@ Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de 
 
 - Licencia MIT, guía de contribución, política de seguridad, plantillas de issues y pull requests, y archivo CODEOWNERS.
 - Documentación de las claves, tipos y versión de exportación del estado local.
+- Navigation Preload para navegaciones, favicon ICO multirresolución y feed RSS estático enlazado desde el HTML.
+- Datos estructurados explícitos para el evento, la organización y la persona autora; metadatos de color para temas claros y oscuros.
+- Modo ahorro ante conexiones 2G/`saveData`, presupuestos adaptativos para animaciones y renderizado diferido de secciones y tarjetas.
+- Selectores nativos de archivos para exportar/importar JSON con alternativas compatibles, botones para pegar enlaces y detección de inactividad opcional.
+- Flujo de integración continua con Gitleaks, comprobaciones de sintaxis, JSON/XML y rutas locales, y reporte de tamaños; Dependabot para GitHub Actions.
+- Instrucciones opcionales de pre-commit con Gitleaks y uso de Conventional Commits.
 
 ### Seguridad
 
 - Auditoría de inserciones: el texto externo se representa como texto, se limpian caracteres de control en títulos/eventos y no se usa `innerHTML` en los módulos.
-- Caché del service worker a `del-27-v18` para publicar las correcciones de sanitización.
+- Los enlaces de portapapeles siguen validándose por los flujos existentes antes de abrir reproductores; no se envía contenido del portapapeles ni información de batería a servidores.
+
+### Cambiado
+
+- El trabajador de servicio activa Navigation Preload cuando está disponible y usa la respuesta precargada para navegaciones, con alternativa local sin conexión.
+- Las miniaturas remotas se omiten también en conexiones lentas; el estado de ahorro se informa en español.
+- Caché del service worker a `del-27-v19`.
 
 ## [v17] - 2026-12-26
 

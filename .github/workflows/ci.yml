@@ -1,0 +1,163 @@
+name: Validaciones estáticas
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  calidad:
+    name: Sintaxis, recursos y secretos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Buscar secretos con Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Comprobar sintaxis JavaScript
+        run: |
+          for file in js/*.js sw.js; do
+            echo "Comprobando $file"
+            node --input-type=module --check < "$file"
+          done
+
+      - name: Validar JSON, XML y rutas locales
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import unquote, urlsplit
+          from xml.etree import ElementTree
+
+          root = Path(".").resolve()
+          errors = []
+
+          for filename in ("manifest.json",):
+              try:
+                  json.loads((root / filename).read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError) as error:
+                  errors.append(f"{filename}: {error}")
+
+          class DocumentParser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.json_ld = False
+                  self.json_ld_parts = []
+
+              def handle_starttag(self, tag, attrs):
+                  attributes = dict(attrs)
+                  if tag == "script" and attributes.get("type") == "application/ld+json":
+                      self.json_ld = True
+                  for name in ("href", "src", "poster", "action"):
+                      value = attributes.get(name)
+                      if value:
+                          check_local(value, root / "index.html")
+
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.json_ld:
+                      self.json_ld = False
+                      source = "".join(self.json_ld_parts)
+                      self.json_ld_parts.clear()
+                      try:
+                          json.loads(source)
+                      except json.JSONDecodeError as error:
+                          errors.append(f"JSON-LD index.html: {error}")
+
+              def handle_data(self, data):
+                  if self.json_ld:
+                      self.json_ld_parts.append(data)
+
+          def check_local(value, base_file):
+              parts = urlsplit(value)
+              if parts.scheme or parts.netloc or not parts.path:
+                  return
+              path = unquote(parts.path)
+              if path in (".", "./"):
+                  candidate = root / "index.html"
+              elif path.startswith("./"):
+                  candidate = base_file.parent / path[2:]
+              elif path.startswith("../"):
+                  candidate = base_file.parent / path
+              else:
+                  return
+              candidate = candidate.resolve()
+              try:
+                  candidate.relative_to(root)
+              except ValueError:
+                  errors.append(f"Ruta fuera del repositorio: {value}")
+                  return
+              if not candidate.is_file():
+                  errors.append(f"Ruta local inexistente: {value} (desde {base_file.relative_to(root)})")
+
+          for filename in root.glob("*.html"):
+              parser = DocumentParser()
+              parser.feed(filename.read_text(encoding="utf-8"))
+          for filename in ("sitemap.xml", "feed.xml"):
+              try:
+                  ElementTree.parse(root / filename)
+              except (OSError, ElementTree.ParseError) as error:
+                  errors.append(f"{filename}: {error}")
+
+          for filename in ("manifest.json",):
+              manifest = json.loads((root / filename).read_text(encoding="utf-8"))
+              for icon in manifest.get("icons", []):
+                  check_local(icon.get("src", ""), root / filename)
+              for shortcut in manifest.get("shortcuts", []):
+                  check_local(shortcut.get("url", ""), root / filename)
+                  for icon in shortcut.get("icons", []):
+                      check_local(icon.get("src", ""), root / filename)
+
+          for filename in (root / "css").rglob("*.css"):
+              source = filename.read_text(encoding="utf-8")
+              for match in re.finditer(r"url\(\s*['\"]?([^'\")]+)", source):
+                  check_local(match.group(1).strip(), filename)
+
+          relative_pattern = re.compile(r"""(["'`])(\.{1,2}/[^"'`\s]+)\1""")
+          for filename in list((root / "js").rglob("*.js")) + [root / "sw.js"]:
+              source = filename.read_text(encoding="utf-8")
+              for match in relative_pattern.finditer(source):
+                  reference = match.group(2)
+                  if filename.parent == root / "js" and reference in ("./state.js", "./app.js"):
+                      check_local(reference, filename)
+                  else:
+                      check_local(reference, root / "index.html")
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+          print("JSON, XML, JSON-LD y rutas locales: correctos.")
+          PY
+
+      - name: Informar tamaño de los archivos
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          files = []
+          for directory, subdirectories, filenames in os.walk("."):
+              subdirectories[:] = [name for name in subdirectories if name != ".git"]
+              for filename in filenames:
+                  path = Path(directory) / filename
+                  files.append((path.stat().st_size, path.as_posix()))
+          for size, filename in sorted(files, reverse=True):
+              print(f"{size:>10} bytes  {filename}")
+          PY

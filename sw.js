@@ -1,9 +1,10 @@
-const CACHE_NAME = "del-27-v18";
+const CACHE_NAME = "del-27-v19";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./offline.html",
   "./manifest.json",
+  "./feed.xml",
   "./robots.txt",
   "./sitemap.xml",
   "./.nojekyll",
@@ -15,6 +16,7 @@ const APP_SHELL = [
   "./js/musica.js",
   "./js/videos.js",
   "./assets/icon.svg",
+  "./assets/favicon.ico",
   "./assets/hero-2027.svg",
   "./assets/hero-2027.png",
   "./assets/radio-cover.svg",
@@ -43,6 +45,13 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
+    if ("navigationPreload" in self.registration) {
+      try {
+        await self.registration.navigationPreload.enable();
+      } catch (error) {
+        console.warn("No se pudo activar la precarga de navegación.", error);
+      }
+    }
     const cacheNames = await caches.keys();
     await Promise.all(
       cacheNames
@@ -70,6 +79,41 @@ function isVideoEmbed(url) {
     url.hostname === "archive.org" && url.pathname.startsWith("/embed/") ||
     url.hostname === "www.youtube-nocookie.com" && url.pathname.startsWith("/embed/")
   );
+}
+
+async function navigationResponse(request, event) {
+  const cache = await caches.open(CACHE_NAME);
+  const scopeUrl = new URL(self.registration.scope);
+  let response;
+  try {
+    response = await event.preloadResponse;
+  } catch {
+    response = null;
+  }
+
+  try {
+    if (!response) response = await fetch(request);
+    if (response.ok) {
+      await cache.put(request, response.clone());
+      return response;
+    }
+    if (request.mode === "navigate" && new URL(request.url).pathname === scopeUrl.pathname) {
+      const appEntry = await cache.match(scopeUrl.href);
+      if (appEntry) return appEntry;
+    }
+    const offlinePage = await cache.match(new URL("./offline.html", scopeUrl).href);
+    return offlinePage || response;
+  } catch (error) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    if (request.mode === "navigate" && new URL(request.url).pathname === scopeUrl.pathname) {
+      const appEntry = await cache.match(scopeUrl.href);
+      if (appEntry) return appEntry;
+    }
+    const offlinePage = await cache.match(new URL("./offline.html", scopeUrl).href);
+    if (offlinePage) return offlinePage;
+    throw error;
+  }
 }
 
 async function cacheFirstLocal(request) {
@@ -128,7 +172,9 @@ self.addEventListener("fetch", (event) => {
   if (requestUrl.origin === self.location.origin) {
     const scopeUrl = new URL(self.registration.scope);
     if (requestUrl.pathname.startsWith(scopeUrl.pathname)) {
-      event.respondWith(cacheFirstLocal(request));
+      event.respondWith(request.mode === "navigate"
+        ? navigationResponse(request, event)
+        : cacheFirstLocal(request));
     }
     return;
   }

@@ -34,6 +34,23 @@ Abre <http://localhost:8000/>. No abras `index.html` directamente con `file://`:
 - Si cambias recursos de la aplicación, actualiza el nombre de caché en `sw.js` y la documentación relacionada.
 - Evita cambios ajenos al objetivo y explica en el pull request cómo probaste el comportamiento.
 
+## Validaciones locales opcionales
+
+El flujo de integración continua comprueba sintaxis JavaScript, JSON, XML, rutas locales, tamaño de archivos y secretos con Gitleaks. Si tienes [Gitleaks](https://github.com/gitleaks/gitleaks) instalado, puedes activar una comprobación opcional antes de cada commit creando `.git/hooks/pre-commit` con este contenido:
+
+```sh
+#!/bin/sh
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "Gitleaks no está instalado; se omite la comprobación local." >&2
+  exit 0
+fi
+gitleaks git --staged --redact
+```
+
+Después, dale permiso de ejecución con `chmod +x .git/hooks/pre-commit`. El hook es local y no se versiona ni añade dependencias a DEL 27.
+
+Usa mensajes [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/): `feat:` para funciones, `fix:` para correcciones, `docs:` para documentación y `chore:` para mantenimiento. Ejemplos: `feat: añadir búsqueda por país` y `docs: explicar la publicación en Pages`.
+
 ## Proponer cambios
 
 1. Abre una issue para describir errores o propuestas grandes antes de cambiar la arquitectura.

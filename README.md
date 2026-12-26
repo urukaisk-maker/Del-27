@@ -9,6 +9,7 @@ Aplicación web estática y PWA para celebrar la llegada de 2027. Está hecha co
 - Repositorio: [urukaisk-maker/Del-27](https://github.com/urukaisk-maker/Del-27)
 - Aplicación publicada: [urukaisk-maker.github.io/Del-27](https://urukaisk-maker.github.io/Del-27/)
 - [Contribuir](./CONTRIBUTING.md) · [Seguridad](./SECURITY.md) · [Licencia MIT](./LICENSE)
+- [Novedades RSS](./feed.xml)
 
 ## Funciones
 
@@ -39,6 +40,10 @@ Aplicación web estática y PWA para celebrar la llegada de 2027. Está hecha co
 - Carrusel de hasta diez efemérides del día consultadas en Wikipedia en español, con contador, navegación y enlace seguro al artículo de cada hecho.
 - Instalación como aplicación cuando el navegador ofrece esa opción, y función para compartir el enlace.
 - Interfaz adaptable a móvil, tableta, ordenador y pantalla grande; respeta la preferencia de movimiento reducido.
+- Animaciones pausadas al ocultar la pestaña y ajustadas a la pantalla, memoria, procesadores y batería cuando el navegador ofrece esos datos.
+- Modo de ahorro de datos/conexión lenta para evitar miniaturas remotas. La preferencia `saveData` y las redes 2G muestran un aviso discreto.
+- Exportación e importación JSON con selectores de archivos nativos cuando están disponibles y descarga/selector tradicional como alternativa; botones para pegar enlaces solicitan permiso solo al usarlos.
+- La detección nativa de inactividad es opcional y solo se activa con permiso expreso; el temporizador de salvapantallas existente continúa siendo la alternativa.
 - Enlace para saltar al contenido, modo de estímulos reducidos y ajustes para contraste alto, transparencia reducida y colores forzados. El modo Sala de espera presenta la cuenta atrás y los relojes sin controles; la lectura por voz se activa únicamente al pedirla.
 - Título de pestaña contextual, vibración breve de celebración cuando está disponible y avisos discretos ante errores globales, con limitación para evitar saturación.
 - Navegación de pestañas accesible por teclado y lector de pantalla; la cuenta atrás anuncia cambios solo una vez por minuto y el reproductor modal mantiene y devuelve el foco.
@@ -126,11 +131,13 @@ Abre `http://localhost:8000/` en el navegador. El trabajador de servicio se regi
 
 La aplicación utiliza rutas relativas (`./`) para funcionar tanto en un dominio propio como en la dirección de proyecto [urukaisk-maker.github.io/Del-27](https://urukaisk-maker.github.io/Del-27/). La instalación PWA depende de que el navegador cumpla sus requisitos de instalación y de que la página se sirva por HTTPS o localhost.
 
-El manifiesto incluye accesos directos a Inicio, Música en directo, Vídeos y Modo Fiesta. El trabajador de servicio usa caché primero para los recursos locales, stale-while-revalidate para las respuestas JSON de las APIs indicadas y no intercepta los streams de audio ni los reproductores de vídeo. Cuando hay una versión nueva esperando, se ofrece el botón **Nueva versión disponible → Recargar**; la aplicación solo activa esa versión tras la confirmación.
+El manifiesto incluye accesos directos a Inicio, Música en directo, Vídeos y Modo Fiesta. El trabajador de servicio usa caché primero para los recursos locales, Navigation Preload para navegaciones y stale-while-revalidate para las respuestas JSON de las APIs indicadas; no intercepta los streams de audio ni los reproductores de vídeo. Cuando hay una versión nueva esperando, se ofrece el botón **Nueva versión disponible → Recargar**; la aplicación solo activa esa versión tras la confirmación.
+
+Las comprobaciones de integración continua validan los módulos JavaScript, los archivos JSON/XML, las rutas locales y posibles secretos con Gitleaks. El detalle de pruebas y el hook local opcional están en [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ![Icono PWA de DEL 27 en formato 192 × 192](./assets/icon-192.png)
 
-La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `.well-known/security.txt` para informar sobre seguridad y `.nojekyll` para que GitHub Pages sirva los archivos tal cual.
+La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `feed.xml` —un RSS estático con novedades resumidas desde `CHANGELOG.md`—, `.well-known/security.txt` para informar sobre seguridad y `.nojekyll` para que GitHub Pages sirva los archivos tal cual. El HTML incluye Navigation Preload cuando el navegador lo admite, metadatos sociales y datos estructurados para el evento, la organización y la persona autora.
 
 ## Estructura
 
@@ -140,14 +147,16 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `.w
 - `js/musica.js`: búsqueda con espera y caché en memoria, reproducción, historial local e intentos limitados de reconexión.
 - `js/videos.js`: búsqueda en Internet Archive, miniaturas, filtros, paginación y validación de los reproductores.
 - `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas, deseos, hitos, cola e historial y exportación/importación de datos.
-- `sw.js`: caché `del-27-v18`, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `sw.js`: caché `del-27-v19`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
 - `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.
 - `.github/`: formularios de issues, plantilla de pull request y responsable del código.
 - `.nojekyll`: indica a GitHub Pages que publique los archivos estáticos directamente.
 - `CHANGELOG.md`: historial de versiones del trabajador de servicio y funciones.
-- `manifest.json`: metadatos de instalación, iconos, accesos directos y recepción de vídeos compartidos.
+- `manifest.json`: metadatos de instalación, iconos, accesos directos, recepción y gestión preferente de enlaces compartidos.
+- `feed.xml`: feed RSS estático con las novedades del proyecto.
+- `assets/favicon.ico`: favicon multirresolución generado a partir de `assets/icon.svg`.
 - `assets/icon.svg`, `assets/icon-192.png`, `assets/icon-512.png` y `assets/apple-touch-icon.png`: iconos de DEL 27.
 - `assets/og-del27.svg` y `assets/og-del27.png`: imagen de presentación para redes sociales.
 - `assets/hero-2027.svg` y `assets/hero-2027.png`: fondo futurista de la cabecera.

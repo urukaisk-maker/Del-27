@@ -15,7 +15,12 @@ import {
 
 const ARCHIVE_ENDPOINT = "https://archive.org/advancedsearch.php";
 const ARCHIVE_ROWS_PER_PAGE = 30;
-const USE_LOCAL_VIDEO_ART = navigator.connection?.saveData === true;
+function shouldUseLocalVideoArt() {
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  return connection?.saveData === true ||
+    connection?.effectiveType === "slow-2g" ||
+    connection?.effectiveType === "2g";
+}
 const VIDEO_YEAR_RANGES = {
   "2022-2027": { label: "2022–2027", min: 2022, max: 2027 },
   "2024-2027": { label: "2024–2027", min: 2024, max: 2027 },
@@ -54,6 +59,7 @@ const videoExpandSearchButton = document.getElementById("video-expand-search");
 const archiveDirectForm = document.getElementById("archive-direct-form");
 const archiveDirectInput = document.getElementById("archive-direct-input");
 const archiveDirectStatus = document.getElementById("archive-direct-status");
+const archivePasteButton = document.getElementById("archive-paste-link");
 const videoSearchStatus = document.getElementById("video-search-status");
 const videoResults = document.getElementById("video-results");
 const loadMoreVideosButton = document.getElementById("load-more-videos");
@@ -67,6 +73,7 @@ const videoCopyLinkButton = document.getElementById("video-copy-link");
 const youtubeForm = document.getElementById("youtube-form");
 const youtubeInput = document.getElementById("youtube-input");
 const youtubeStatus = document.getElementById("youtube-status");
+const youtubePasteButton = document.getElementById("youtube-paste-link");
 const continueVideoButton = document.getElementById("continue-video");
 const showVideoQueueButton = document.getElementById("show-video-queue");
 const playNextVideoButton = document.getElementById("play-next-video");
@@ -250,8 +257,8 @@ function renderVideoResults(documents, append = false, yearRange = null) {
       image.hidden = true;
       placeholder.hidden = false;
     });
-    image.src = USE_LOCAL_VIDEO_ART
-      ? "./assets/radio-cover.png"
+    image.src = shouldUseLocalVideoArt()
+      ? "./assets/video-fallback.png"
       : getArchiveThumbnailUrl(archiveItem.identifier);
     thumbnail.append(image, placeholder);
     button.append(thumbnail);
@@ -725,6 +732,29 @@ function extractArchiveIdentifier(value) {
   }
 }
 
+async function pasteLinkInto(input, status) {
+  if (!navigator.clipboard?.readText) {
+    status.textContent = "No se puede leer el portapapeles aquí. Pega el enlace manualmente.";
+    status.dataset.state = "error";
+    return;
+  }
+  try {
+    const value = (await navigator.clipboard.readText()).trim().slice(0, 500);
+    if (!value) {
+      status.textContent = "El portapapeles está vacío.";
+      status.dataset.state = "error";
+      return;
+    }
+    input.value = value;
+    input.focus();
+    status.textContent = "Enlace pegado. Comprueba que sea el correcto antes de abrirlo.";
+    status.dataset.state = "";
+  } catch {
+    status.textContent = "No hay permiso para leer el portapapeles. Puedes pegar el enlace manualmente.";
+    status.dataset.state = "error";
+  }
+}
+
 function getSharedLinks(detail) {
   if (!detail || typeof detail !== "object") return [];
   const links = [];
@@ -788,6 +818,7 @@ archiveDirectForm.addEventListener("submit", (event) => {
   archiveDirectStatus.textContent = "Vídeo abierto en el reproductor.";
   archiveDirectStatus.dataset.state = "";
 });
+archivePasteButton.addEventListener("click", () => void pasteLinkInto(archiveDirectInput, archiveDirectStatus));
 
 videoExpandSearchButton.addEventListener("click", () => {
   videoYearFilter.value = videoYearFilter.value === "2020+" ? "all" : "2020+";
@@ -886,6 +917,7 @@ youtubeForm.addEventListener("submit", (event) => {
   youtubeStatus.dataset.state = "";
   openYoutubeVideo(videoId, "Vídeo de YouTube", youtubeInput);
 });
+youtubePasteButton.addEventListener("click", () => void pasteLinkInto(youtubeInput, youtubeStatus));
 
 subscribeStateChanges((change) => {
   if (change.type === "video-queue" || change.type === "last-archive-video") {
