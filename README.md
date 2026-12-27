@@ -1,8 +1,13 @@
-# DEL 27 — Bienvenida 2027
+# DEL 27 — Bienvenida 2027 🧙
 
-![Banner futurista de DEL 27 para dar la bienvenida a 2027](./assets/hero-2027.png)
+![DEL 27 · Hero 2027](./assets/hero-2027.png)
 
-Aplicación web estática y PWA para celebrar la llegada de 2027. Está hecha con HTML, CSS y JavaScript nativos, sin frameworks ni servidor propio, y utiliza rutas relativas para publicarse en GitHub Pages.
+[![Validaciones estáticas](https://github.com/urukaisk-maker/Del-27/actions/workflows/ci.yml/badge.svg)](https://github.com/urukaisk-maker/Del-27/actions/workflows/ci.yml)
+[![Lighthouse](https://github.com/urukaisk-maker/Del-27/actions/workflows/lighthouse.yml/badge.svg)](https://github.com/urukaisk-maker/Del-27/actions/workflows/lighthouse.yml)
+
+Aplicación web estática y PWA para celebrar la llegada de 2027. HTML, CSS y JavaScript nativos, sin frameworks, sin bundler, sin `package.json`, sin analítica y sin servidor propio. Consume APIs públicas gratuitas sin clave; todo el estado se guarda en el navegador y respeta el Modo invitado.
+
+**App en vivo:** https://del27.urukais.com · **Repositorio:** https://github.com/urukaisk-maker/Del-27 · **Marca:** https://urukais.com
 
 ## Enlaces del proyecto
 
@@ -149,6 +154,14 @@ Las comprobaciones de integración continua validan los módulos JavaScript, los
 
 La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `feed.xml` —un RSS estático con novedades resumidas desde `CHANGELOG.md`—, `.well-known/security.txt` para informar sobre seguridad y `.nojekyll` para que GitHub Pages sirva los archivos tal cual. El HTML incluye Navigation Preload cuando el navegador lo admite, metadatos sociales y datos estructurados para el evento, la organización y la persona autora.
 
+## Calidad, seguridad y publicación
+
+- **CSP activa** en `index.html`, sin scripts en línea ni librerías de interfaz.
+- **Gitleaks** en CI y hook local `.git/hooks/pre-commit` (documentado en `CONTRIBUTING.md`). `.gitleaksignore` acota un único falso positivo (`DIARY_KEY = "del27-night-diary"`), sin desactivar reglas.
+- **Workflows**: `Validaciones estáticas` (Gitleaks, `node --check`, JSON/XML/JSON-LD y rutas locales), `Lighthouse (informe)` y `pages build and deployment`.
+- **Service Worker**: `del-27-v23-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
+- **Dominio**: `CNAME` con `del27.urukais.com`, DNS OVH `CNAME del27 → urukaisk-maker.github.io.`, GitHub Pages desde `main / (root)` con **Enforce HTTPS**. `urukais.com` sigue siendo tu web principal y el enlace del pie.
+
 ## Estructura
 
 - `index.html`: contenido, secciones, navegación y reproductores.
@@ -159,7 +172,10 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas, deseos, hitos, cola e historial y exportación/importación de datos.
 - `js/ui-nav.js`: botón Ir al inicio y cierre de modales pendientes.
 - `css/ui-nav.css`: pulido responsive y safe-area.
-- `sw.js`: caché `del-27-v20`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `js/noche.js`: diario, álbum, playlist y resumen de la noche (contadores nativos de uvas, brindis y fuegos).
+- `CNAME`: dominio `del27.urukais.com`.
+- `feed.xml`: RSS del proyecto.
+- `sw.js`: caché `del-27-v23-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
 - `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.
@@ -180,9 +196,8 @@ No se incluye un generador de códigos QR: no se ha podido verificar el escaneo 
 
 ## Créditos
 
-**Manuel Casimiro Carrasco — Urukais KLick — https://urukais.com**
+Manuel Casimiro Carrasco — Urukais KLick — https://urukais.com
 
-Autoría: **Manuel Casimiro Carrasco**  
-Marca: **Urukais KLick**  
-Web: [https://urukais.com](https://urukais.com)  
-© 2027 · DEL 27
+Manuel Casimiro Carrasco ----Urukais KLick [urukais.com](https://urukais.com)
+
+Autoría: Manuel Casimiro Carrasco · Marca: Urukais KLick · © 2027 · DEL 27
