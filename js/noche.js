@@ -8,16 +8,14 @@ import {
   getWishes,
   subscribeStateChanges
 } from "./state.js";
-
-const DIARY_KEY = "del27-night-diary";
-const PLAYLIST_KEY = "del27-night-playlist";
-const COUNTERS_KEY = "del27-night-counters";
-
-// Tras las claves a propósito: el fingerprint de .gitleaksignore apunta a la línea de DIARY_KEY.
 import {
   collectDiaryEntries,
   shouldRecordDiaryChange
 } from "./utils.js";
+
+const DIARY_STORAGE_ID = "del27-night-diary";
+const PLAYLIST_STORAGE_ID = "del27-night-playlist";
+const COUNTERS_STORAGE_ID = "del27-night-counters";
 
 const MAX_DIARY_ENTRIES = 120;
 const MAX_PLAYLIST_ITEMS = 40;
@@ -193,7 +191,7 @@ function normalizeCounters(raw) {
 
 function loadDiary() {
   try {
-    return normalizeDiary(JSON.parse(readRaw(DIARY_KEY) || "[]"));
+    return normalizeDiary(JSON.parse(readRaw(DIARY_STORAGE_ID) || "[]"));
   } catch {
     return [];
   }
@@ -201,7 +199,7 @@ function loadDiary() {
 
 function loadPlaylist() {
   try {
-    return normalizePlaylist(JSON.parse(readRaw(PLAYLIST_KEY) || "[]"));
+    return normalizePlaylist(JSON.parse(readRaw(PLAYLIST_STORAGE_ID) || "[]"));
   } catch {
     return [];
   }
@@ -209,7 +207,7 @@ function loadPlaylist() {
 
 function loadCounters() {
   try {
-    return normalizeCounters(JSON.parse(readRaw(COUNTERS_KEY) || "{}"));
+    return normalizeCounters(JSON.parse(readRaw(COUNTERS_STORAGE_ID) || "{}"));
   } catch {
     return { ...DEFAULT_COUNTERS };
   }
@@ -222,17 +220,17 @@ function loadCounters() {
 // localStorage.
 function reloadNightStateFromStorage() {
   try {
-    diaryEntries = normalizeDiary(JSON.parse(readRealRaw(DIARY_KEY) || "[]"));
+    diaryEntries = normalizeDiary(JSON.parse(readRealRaw(DIARY_STORAGE_ID) || "[]"));
   } catch {
     diaryEntries = [];
   }
   try {
-    playlistItems = normalizePlaylist(JSON.parse(readRealRaw(PLAYLIST_KEY) || "[]"));
+    playlistItems = normalizePlaylist(JSON.parse(readRealRaw(PLAYLIST_STORAGE_ID) || "[]"));
   } catch {
     playlistItems = [];
   }
   try {
-    nightCounters = normalizeCounters(JSON.parse(readRealRaw(COUNTERS_KEY) || "{}"));
+    nightCounters = normalizeCounters(JSON.parse(readRealRaw(COUNTERS_STORAGE_ID) || "{}"));
   } catch {
     nightCounters = { ...DEFAULT_COUNTERS };
   }
@@ -245,17 +243,17 @@ function handleGuestModeChange() {
 }
 
 function saveDiary(sync = true) {
-  writeRaw(DIARY_KEY, JSON.stringify(diaryEntries.slice(0, MAX_DIARY_ENTRIES)));
+  writeRaw(DIARY_STORAGE_ID, JSON.stringify(diaryEntries.slice(0, MAX_DIARY_ENTRIES)));
   if (sync) notifySync("diary");
 }
 
 function savePlaylist(sync = true) {
-  writeRaw(PLAYLIST_KEY, JSON.stringify(playlistItems.slice(0, MAX_PLAYLIST_ITEMS)));
+  writeRaw(PLAYLIST_STORAGE_ID, JSON.stringify(playlistItems.slice(0, MAX_PLAYLIST_ITEMS)));
   if (sync) notifySync("playlist");
 }
 
 function saveCounters(sync = true) {
-  writeRaw(COUNTERS_KEY, JSON.stringify(nightCounters));
+  writeRaw(COUNTERS_STORAGE_ID, JSON.stringify(nightCounters));
   if (sync) notifySync("counters");
 }
 

@@ -52,6 +52,8 @@ Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de 
 - Caché del service worker a `del-27-v21`.
 - Caché del service worker a `del-27-v24-cont` con `js/utils.js` precacheado junto al resto de módulos.
 - Caché del service worker a `del-27-v25-cont` por los cambios del Kit de la Noche.
+- Caché del service worker a `del-27-v26-cont` por la limpieza de identificadores de almacenamiento.
+- Kit de la Noche: los identificadores `DIARY_KEY`/`PLAYLIST_KEY`/`COUNTERS_KEY` pasan a `*_STORAGE_ID` (sin sufijo `_KEY`); se elimina `.gitleaksignore` al desaparecer el falso positivo de Gitleaks.
 
 ### Corregido
 
