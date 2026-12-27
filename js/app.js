@@ -20,6 +20,10 @@ import {
   subscribeStateChanges,
   toggleWishFavorite
 } from "./state.js";
+import {
+  getCountdownParts,
+  shouldPersistCelebrated2027
+} from "./utils.js";
 
 const tabs = Array.from(document.querySelectorAll("[role='tab']"));
 const panels = Array.from(document.querySelectorAll("[data-panel]"));
@@ -655,14 +659,6 @@ for (const link of document.querySelectorAll("[data-tab-link]")) {
   });
 }
 
-document.querySelector('.skip-link[href="#radio"]').addEventListener("click", (event) => {
-  event.preventDefault();
-  const radioTab = tabs.find((tab) => tab.dataset.tab === "musica");
-  if (!radioTab) return;
-  activateTab(radioTab);
-  document.getElementById("radio").focus();
-});
-
 const requestedSection = new URLSearchParams(window.location.search).get("seccion");
 const requestedTab = tabs.find((tab) => tab.dataset.tab === requestedSection);
 if (requestedTab) activateTab(requestedTab, false, false);
@@ -858,10 +854,11 @@ function updateCelebrationCopy(simulated, greetingIndex = 0) {
 }
 
 function celebrateArrival(simulated = false) {
-  if (!simulated) {
-    if (celebrated) return;
+  if (shouldPersistCelebrated2027({ simulated, alreadyCelebrated: celebrated })) {
     celebrated = true;
     setCelebrated2027();
+  } else if (!simulated && celebrated) {
+    return;
   }
 
   document.body.classList.remove("new-year-celebration");
@@ -896,8 +893,8 @@ function celebrateArrival(simulated = false) {
 
 function updateCountdown() {
   if (simulationActive) return;
-  const remaining = activeCountdownTarget.epoch - Date.now();
-  if (remaining <= 0) {
+  const countdown = getCountdownParts(activeCountdownTarget.epoch, Date.now());
+  if (countdown.finished) {
     updateCountdownBadge(0);
     countdownFinished = activeCountdownTarget.id === "new-year";
     countdownTitle = "00d 00:00:00";
@@ -929,7 +926,7 @@ function updateCountdown() {
   countdownTargetReached = false;
   countdownFinished = false;
   countdownCaption.textContent = `PARA ${activeCountdownTarget.name.toUpperCase()}`;
-  const totalSeconds = Math.floor(remaining / 1000);
+  const totalSeconds = countdown.totalSeconds;
   if (totalSeconds <= 10) {
     finalCountdown.hidden = false;
     finalCountdown.textContent = String(totalSeconds);
@@ -943,16 +940,14 @@ function updateCountdown() {
     document.body.classList.remove("final-seconds");
     lastFinalBellSecond = -1;
   }
-  const days = Math.floor(totalSeconds / 86400);
+  const { days, hours, minutes, seconds } = countdown;
   updateCountdownBadge(days);
-  const hours = Math.floor((totalSeconds % 86400) / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  countdownTitle = `${String(days).padStart(2, "0")}d ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(totalSeconds % 60).padStart(2, "0")}`;
+  countdownTitle = `${String(days).padStart(2, "0")}d ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   updateDocumentTitle();
   updateCountdownValue(countdownElements.days, String(days).padStart(3, "0"));
   updateCountdownValue(countdownElements.hours, String(hours).padStart(2, "0"));
   updateCountdownValue(countdownElements.minutes, String(minutes).padStart(2, "0"));
-  updateCountdownValue(countdownElements.seconds, String(totalSeconds % 60).padStart(2, "0"));
+  updateCountdownValue(countdownElements.seconds, String(seconds).padStart(2, "0"));
   const minuteKey = `${days}:${hours}:${minutes}`;
   if (minuteKey !== lastAnnouncedMinute) {
     lastAnnouncedMinute = minuteKey;
@@ -2789,7 +2784,6 @@ importUserDataInput.addEventListener("change", async () => {
   await importUserDataFile(file);
 });
 
-const wishForm = document.getElementById("wish-form");
 const wishList = document.getElementById("wish-list");
 const wishStatus = document.getElementById("wish-status");
 const wishSearch = document.getElementById("wish-search");

@@ -95,9 +95,25 @@ La revisión v23 añade el botón flotante **↑ Inicio**, cierra los modales pe
 - **Radio Browser:** búsqueda de emisoras mediante sus servidores HTTPS `de1.api.radio-browser.info`, `nl1.api.radio-browser.info` y `at1.api.radio-browser.info`. Se priorizan emisoras en español y se muestran solo streams HTTPS activos.
 - **Internet Archive:** búsqueda de vídeos en `archive.org/advancedsearch.php`, limitada a elementos del tipo `movies`. El filtro inicial es **Modernos (2022–2027)**; también se puede elegir **Últimos (2024–2027)**, **2020+** o **Todos**. El rango se aplica en la consulta y se vuelve a validar antes de mostrar resultados; ampliar los años requiere pulsar el botón correspondiente. Las páginas se cargan progresivamente.
 - **Wikipedia en español:** efemérides del día mediante `es.wikipedia.org/api/rest_v1/feed/onthisday/events/`.
-- **Reproductores integrados:** `archive.org/embed/` para vídeos de Internet Archive y `www.youtube-nocookie.com/embed/` para YouTube. No requieren una clave de API.
+- **Reproductores integrados:** `archive.org/embed/` para vídeos de Internet Archive y `www.youtube-nocookie.com/embed/` para YouTube. No requieren una clave de API. Ambos proveedores comparten el mismo `<iframe id="video-iframe">` de `index.html`, cuyas URL se validan antes de asignarlas (`validateEmbedUrl` en `js/videos.js`: solo `https://archive.org/embed/<id válido>` o `https://www.youtube-nocookie.com/embed/<11 caracteres>`, sin credenciales).
+  - **`sandbox` final:** `allow-scripts allow-same-origin allow-presentation allow-popups`. Es la combinación buscada a propósito: sin `allow-scripts`/`allow-same-origin` el reproductor queda en blanco, `allow-presentation` habilita pantalla completa y `allow-popups` los enlaces «Ver en YouTube»/compartir del propio reproductor. No se añade `allow-popups-to-escape-sandbox` ni ningún permiso extra «por si acaso»: si en un navegador concreto fallara compartir o pantalla completa, se añadiría solo el permiso que falte para ese caso, porque cada token abre superficie de ataque.
 
 Estos servicios son externos a DEL 27 y su disponibilidad depende de sus propios servidores y de la conexión del dispositivo. Los títulos y textos recibidos se insertan como texto, y no se crea una fuente de medios Web Audio para las emisoras externas, para conservar su compatibilidad CORS. La aplicación no tiene servidor propio ni usa analítica.
+
+### Matriz de navegadores y APIs
+
+Todas las APIs avanzadas se detectan antes de usarse y degradan con elegancia (sin ellas la app sigue funcionando, solo pierde esa mejora). La experiencia completa requiere un navegador actual de Chromium, Safari o Firefox reciente:
+
+| API | Uso en DEL 27 | Mínimo aproximado con soporte | Si no está disponible |
+| --- | --- | --- | --- |
+| Service Worker + Navigation Preload | Instalación PWA, caché y `offline.html` | Chrome 57+ (Navigation Preload), Safari 11.1+ (SW) | La app se sirve tal cual; sin precarga de navegación |
+| BroadcastChannel | Sincronización entre pestañas (`js/state.js`) | Chrome 54+, Firefox 55+, Safari 15.4+ | Cada pestaña es independiente; no se sincroniza en vivo |
+| Wake Lock | Mantener la pantalla encendida en Modo Fiesta | Chrome 84+, Safari 16.4+ | La pantalla puede apagarse; el resto del Modo Fiesta sigue |
+| Media Session | Metadatos y controles en el sistema (`js/musica.js`) | Chrome 73+; Safari/Firefox según versión | Sin metadatos en pantalla de bloqueo/controles del SO |
+| Share Target | Abrir enlaces compartidos del sistema en Vídeos | Chrome Android 85+ (PWA instalada) | Compartir no llega a la app; se puede pegar el enlace a mano |
+| AbortController / `fetch` | Búsqueda de radio y vídeos con cancelación y failover | Chrome 66+, Firefox 57+, Safari 13+ | Sin cancelación de búsquedas obsoletas |
+
+En la práctica, mantén el navegador actualizado: con menos de unos 5 años de antigüedad aparecerán mensajes o funciones degradadas, no errores fatales.
 
 ## Seguridad y contribuciones
 
@@ -132,8 +148,11 @@ La simulación se encuentra en el botón **Simular llegada de 2027** dentro del 
 Para que el manifiesto y el trabajador de servicio funcionen, sirve los archivos mediante HTTP en vez de abrir `index.html` directamente:
 
 ```bash
-python3 -m http.server 8000
+python3 -m http.server 8000            # servir la app
+node --test                            # tests de lógica pura (Node 20+, sin instalar nada)
 ```
+
+Los tests usan el runner nativo de Node (`node --test`): no hay `package.json`, ni `node_modules/`, ni dependencias de desarrollo. Solo cubren funciones puras de `js/utils.js` (cuenta atrás, validadores, puerta del esquema de importación y regla de `yaCelebrado2027`); el DOM, `localStorage` y la red se verifican a mano en el navegador.
 
 Abre `http://localhost:8000/` en el navegador. El trabajador de servicio se registra en localhost y en sitios servidos mediante HTTPS.
 
@@ -148,7 +167,7 @@ La aplicación utiliza rutas relativas (`./`) para funcionar tanto en un dominio
 
 El manifiesto incluye accesos directos a Inicio, Música en directo, Vídeos y Modo Fiesta. El trabajador de servicio usa caché primero para los recursos locales, Navigation Preload para navegaciones y stale-while-revalidate para las respuestas JSON de las APIs indicadas; no intercepta los streams de audio ni los reproductores de vídeo. Cuando hay una versión nueva esperando, se ofrece el botón **Nueva versión disponible → Recargar**; la aplicación solo activa esa versión tras la confirmación.
 
-Las comprobaciones de integración continua validan los módulos JavaScript, los archivos JSON/XML, las rutas locales y posibles secretos con Gitleaks. El detalle de pruebas y el hook local opcional están en [CONTRIBUTING.md](./CONTRIBUTING.md).
+Las comprobaciones de integración continua validan los módulos JavaScript, los archivos JSON/XML, las rutas locales y posibles secretos con Gitleaks. El detalle de pruebas y el hook local de Gitleaks (obligatorio en el flujo habitual: `./scripts/install-hooks.sh`) están en [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ![Icono PWA de DEL 27 en formato 192 × 192](./assets/icon-192.png)
 
@@ -157,9 +176,9 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 ## Calidad, seguridad y publicación
 
 - **CSP activa** en `index.html`, sin scripts en línea ni librerías de interfaz.
-- **Gitleaks** en CI y hook local `.git/hooks/pre-commit` (documentado en `CONTRIBUTING.md`). `.gitleaksignore` acota un único falso positivo (la clave local de `localStorage` para el diario en `js/noche.js`), sin desactivar reglas.
+- **Gitleaks** en CI y hook local versionado `.githooks/pre-commit` (activable con `./scripts/install-hooks.sh`; documentado en `CONTRIBUTING.md`). `.gitleaksignore` acota un único falso positivo (la clave local de `localStorage` para el diario en `js/noche.js`), sin desactivar reglas.
 - **Workflows**: `Validaciones estáticas` (Gitleaks, `node --check`, JSON/XML/JSON-LD y rutas locales), `Lighthouse (informe)` y `pages build and deployment`.
-- **Service Worker**: `del-27-v23-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
+- **Service Worker**: `del-27-v24-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
 - **Dominio**: `CNAME` con `del27.urukais.com`, DNS OVH `CNAME del27 → urukaisk-maker.github.io.`, GitHub Pages desde `main / (root)` con **Enforce HTTPS**. `urukais.com` sigue siendo tu web principal y el enlace del pie.
 
 ## Estructura
@@ -170,15 +189,18 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - `js/musica.js`: búsqueda con espera y caché en memoria, reproducción, historial local e intentos limitados de reconexión.
 - `js/videos.js`: búsqueda en Internet Archive, miniaturas, filtros, paginación y validación de los reproductores.
 - `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas, deseos, hitos, cola e historial y exportación/importación de datos.
+- `js/utils.js`: funciones puras sin DOM (cuenta atrás, validadores y `parseVideoLink` de YouTube/Archive, puerta del esquema de importación) compartidas por `app.js`/`videos.js`/`state.js` y probadas desde `tests/`.
 - `js/ui-nav.js`: botón Ir al inicio y cierre de modales pendientes.
 - `css/ui-nav.css`: pulido responsive y safe-area.
 - `js/noche.js`: diario, álbum, playlist y resumen de la noche (contadores nativos de uvas, brindis y fuegos).
 - `CNAME`: dominio `del27.urukais.com`.
 - `feed.xml`: RSS del proyecto.
-- `sw.js`: caché `del-27-v23-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `sw.js`: caché `del-27-v24-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
 - `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.
+- `tests/`: tests de lógica pura con `node --test` (`.test.mjs`, Node 20+, sin dependencias) de la lógica crítica (cuenta atrás, validadores, puerta del esquema de importación v5 y `yaCelebrado2027`).
+- `.githooks/pre-commit` + `scripts/install-hooks.sh`: hook local de Gitleaks (activar con `./scripts/install-hooks.sh`).
 - `.github/`: formularios de issues, plantilla de pull request y responsable del código.
 - `.nojekyll`: indica a GitHub Pages que publique los archivos estáticos directamente.
 - `CHANGELOG.md`: historial de versiones del trabajador de servicio y funciones.

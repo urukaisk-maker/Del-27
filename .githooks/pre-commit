@@ -1,0 +1,10 @@
+#!/bin/sh
+# DEL 27: barrera local contra secretos (tokens, claves, contraseñas).
+# Se activa con scripts/install-hooks.sh (git config core.hooksPath .githooks).
+# Si Gitleaks devuelve código != 0, el commit se aborta.
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "Gitleaks no está instalado. Instálalo (p. ej. 'sudo pacman -S gitleaks' en Arch/Garuda) o descarga el binario desde https://github.com/gitleaks/gitleaks/releases y vuelve a intentar el commit." >&2
+  exit 1
+fi
+
+gitleaks protect --staged --redact --verbose

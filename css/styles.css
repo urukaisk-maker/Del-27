@@ -48,8 +48,6 @@ html { scroll-behavior: smooth; }
   font-weight: 800;
   transform: translateY(-160%);
 }
-.skip-link:nth-of-type(2) { top: 56px; }
-.skip-link:nth-of-type(3) { top: 102px; }
 .skip-link:focus { transform: translateY(0); }
 
 body {

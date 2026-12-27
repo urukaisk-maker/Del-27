@@ -12,6 +12,13 @@ import {
   subscribeStateChanges,
   toggleFavorite
 } from "./state.js";
+import {
+  extractArchiveIdentifier,
+  extractYoutubeId,
+  isValidYoutubeId,
+  parseVideoLink,
+  validArchiveIdentifier
+} from "./utils.js";
 
 const ARCHIVE_ENDPOINT = "https://archive.org/advancedsearch.php";
 const ARCHIVE_ROWS_PER_PAGE = 30;
@@ -144,12 +151,6 @@ function buildArchiveQuery(preferSpanish, page, yearRange) {
   params.set("page", String(page));
   params.set("output", "json");
   return `${ARCHIVE_ENDPOINT}?${params}`;
-}
-
-function validArchiveIdentifier(identifier) {
-  return typeof identifier === "string" &&
-    identifier.length <= 200 &&
-    /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,198}[A-Za-z0-9])?$/.test(identifier);
 }
 
 function createArchiveUrl(path, identifier) {
@@ -610,42 +611,6 @@ function closeVideoPlayer() {
 
 bindModalScrollDismiss(videoPlayerPanel, closeVideoPlayer);
 
-function extractYoutubeId(value) {
-  const input = typeof value === "string" ? value.trim().slice(0, 500) : "";
-  const idPattern = /^[A-Za-z0-9_-]{11}$/;
-  if (idPattern.test(input)) return input;
-
-  let url;
-  try {
-    url = new URL(/^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`);
-  } catch {
-    return null;
-  }
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase();
-  const acceptedHosts = new Set([
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-    "youtu.be",
-    "www.youtu.be",
-    "youtube-nocookie.com",
-    "www.youtube-nocookie.com"
-  ]);
-  if (!acceptedHosts.has(host)) return null;
-
-  let candidate = "";
-  if (host === "youtu.be" || host === "www.youtu.be") {
-    candidate = url.pathname.split("/").filter(Boolean)[0] || "";
-  } else if (url.pathname === "/watch") {
-    candidate = url.searchParams.get("v") || "";
-  } else {
-    const match = url.pathname.match(/^\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})(?:\/|$)/);
-    candidate = match ? match[1] : "";
-  }
-  return idPattern.test(candidate) ? candidate : null;
-}
-
 function openArchiveVideo(identifier, title = identifier, trigger = null) {
   const embedUrl = getArchiveEmbedUrl(identifier);
   if (!embedUrl) return false;
@@ -671,7 +636,7 @@ function openArchiveVideo(identifier, title = identifier, trigger = null) {
 }
 
 function openYoutubeVideo(videoId, title = "Vídeo de YouTube", trigger = null) {
-  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return false;
+  if (!isValidYoutubeId(videoId)) return false;
   recordVideoOpen();
   recordVideoHistory({ provider: "youtube", id: videoId, title, year: "" });
   showVideo(
@@ -696,7 +661,7 @@ function openDeepVideo(value) {
     if (!openArchiveVideo(value.slice(3))) window.showToast("El identificador de Internet Archive no es válido.");
     return;
   }
-  if (/^[A-Za-z0-9_-]{11}$/.test(value)) {
+  if (isValidYoutubeId(value)) {
     openYoutubeVideo(value);
     return;
   }
@@ -705,31 +670,6 @@ function openDeepVideo(value) {
     return;
   }
   window.showToast("El identificador del vídeo no es válido.");
-}
-
-function extractArchiveIdentifier(value) {
-  const input = typeof value === "string" ? value.trim().slice(0, 500) : "";
-  let url;
-  try {
-    url = new URL(/^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`);
-  } catch {
-    return null;
-  }
-  if (
-    !["https:", "http:"].includes(url.protocol) ||
-    !["archive.org", "www.archive.org"].includes(url.hostname.toLowerCase()) ||
-    url.username ||
-    url.password ||
-    url.port
-  ) return null;
-  const match = url.pathname.match(/^\/(?:details|embed)\/([^/]+)\/?$/);
-  if (!match) return null;
-  try {
-    const identifier = decodeURIComponent(match[1]);
-    return validArchiveIdentifier(identifier) ? identifier : null;
-  } catch {
-    return null;
-  }
 }
 
 async function pasteLinkInto(input, status) {
@@ -778,10 +718,9 @@ window.addEventListener("del27:share-target", (event) => {
     window.showToast(youtubeStatus.textContent);
     return;
   }
-  const youtubeLink = sharedLinks.find((link) => extractYoutubeId(link));
-  const archiveLink = youtubeLink ? "" : sharedLinks.find((link) => extractArchiveIdentifier(link));
-  const videoId = youtubeLink ? extractYoutubeId(youtubeLink) : null;
-  const archiveId = archiveLink ? extractArchiveIdentifier(archiveLink) : null;
+  const parsedLinks = sharedLinks.map((link) => parseVideoLink(link)).filter(Boolean);
+  const videoId = parsedLinks.find((link) => link.provider === "youtube")?.id || "";
+  const archiveId = parsedLinks.find((link) => link.provider === "archive")?.id || "";
   const opened = videoId || archiveId;
   if (!opened) {
     youtubeStatus.textContent = "El enlace compartido no corresponde a YouTube o Internet Archive.";

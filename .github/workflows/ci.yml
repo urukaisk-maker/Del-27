@@ -28,6 +28,12 @@ jobs:
         with:
           node-version: 22
 
+      # Sin argumentos: Node 20+ descubre **/*.test.mjs automáticamente.
+      # Ojo: en Node 22, `node --test tests/` falla (trata el directorio como
+      # fichero); a secas funciona en local y en cualquier runner, sin glob.
+      - name: Tests de lógica pura (node --test)
+        run: node --test
+
       - name: Comprobar sintaxis JavaScript
         run: |
           for file in js/*.js sw.js; do
@@ -135,7 +141,7 @@ jobs:
               source = filename.read_text(encoding="utf-8")
               for match in relative_pattern.finditer(source):
                   reference = match.group(2)
-                  if filename.parent == root / "js" and reference in ("./state.js", "./app.js"):
+                  if filename.parent == root / "js" and reference in ("./state.js", "./app.js", "./utils.js"):
                       check_local(reference, filename)
                   else:
                       check_local(reference, root / "index.html")
