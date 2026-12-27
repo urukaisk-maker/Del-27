@@ -7,7 +7,7 @@ Aplicación web estática y PWA para celebrar la llegada de 2027. Está hecha co
 ## Enlaces del proyecto
 
 - Repositorio: [urukaisk-maker/Del-27](https://github.com/urukaisk-maker/Del-27)
-- Aplicación publicada: [urukaisk-maker.github.io/Del-27](https://urukaisk-maker.github.io/Del-27/)
+- Aplicación publicada: [del27.urukais.com](https://del27.urukais.com/)
 - [Contribuir](./CONTRIBUTING.md) · [Seguridad](./SECURITY.md) · [Licencia MIT](./LICENSE)
 - [Novedades RSS](./feed.xml)
 
@@ -129,7 +129,7 @@ Abre `http://localhost:8000/` en el navegador. El trabajador de servicio se regi
 3. En el método de publicación, selecciona **Implementar desde una rama**, elige la rama y la carpeta raíz (`/`), y guarda. Si GitHub muestra los nombres en inglés, estas opciones aparecen como «Pages» y «Deploy from a branch».
 4. Espera a que finalice la publicación y abre la dirección que GitHub Pages muestra en esa sección.
 
-La aplicación utiliza rutas relativas (`./`) para funcionar tanto en un dominio propio como en la dirección de proyecto [urukaisk-maker.github.io/Del-27](https://urukaisk-maker.github.io/Del-27/). La instalación PWA depende de que el navegador cumpla sus requisitos de instalación y de que la página se sirva por HTTPS o localhost.
+La aplicación utiliza rutas relativas (`./`) para funcionar tanto en un dominio propio como en la dirección de proyecto [del27.urukais.com](https://del27.urukais.com/). La instalación PWA depende de que el navegador cumpla sus requisitos de instalación y de que la página se sirva por HTTPS o localhost.
 
 El manifiesto incluye accesos directos a Inicio, Música en directo, Vídeos y Modo Fiesta. El trabajador de servicio usa caché primero para los recursos locales, Navigation Preload para navegaciones y stale-while-revalidate para las respuestas JSON de las APIs indicadas; no intercepta los streams de audio ni los reproductores de vídeo. Cuando hay una versión nueva esperando, se ofrece el botón **Nueva versión disponible → Recargar**; la aplicación solo activa esa versión tras la confirmación.
 
@@ -147,7 +147,7 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - `js/musica.js`: búsqueda con espera y caché en memoria, reproducción, historial local e intentos limitados de reconexión.
 - `js/videos.js`: búsqueda en Internet Archive, miniaturas, filtros, paginación y validación de los reproductores.
 - `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas, deseos, hitos, cola e historial y exportación/importación de datos.
-- `sw.js`: caché `del-27-v19`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `sw.js`: caché `del-27-v20`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
 - `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.
