@@ -932,6 +932,13 @@ body.bottom-chrome-hidden .toast-region {
     transform: translateY(0);
     pointer-events: auto;
   }
+  /* Botón de instalar: también desaparece al bajar con el scroll en móvil. */
+  body.bottom-chrome-hidden #install-app {
+    display: none;
+  }
+  body.bottom-chrome-hidden #install-app:focus-visible {
+    display: inline-block;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
