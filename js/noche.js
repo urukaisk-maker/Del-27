@@ -8,10 +8,14 @@ import {
   getWishes,
   subscribeStateChanges
 } from "./state.js";
+import {
+  collectDiaryEntries,
+  shouldRecordDiaryChange
+} from "./utils.js";
 
-const DIARY_KEY = "del27-night-diary";
-const PLAYLIST_KEY = "del27-night-playlist";
-const COUNTERS_KEY = "del27-night-counters";
+const DIARY_STORAGE_ID = "del27-night-diary";
+const PLAYLIST_STORAGE_ID = "del27-night-playlist";
+const COUNTERS_STORAGE_ID = "del27-night-counters";
 
 const MAX_DIARY_ENTRIES = 120;
 const MAX_PLAYLIST_ITEMS = 40;
@@ -43,8 +47,18 @@ function createBroadcastChannel() {
   return null;
 }
 
+function readRealRaw(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function readRaw(key) {
-  if (getGuestMode()) return memoryStore.get(key) ?? null;
+  // En invitado se lee primero el espejo de sesión y, si no existe, el
+  // almacenamiento real: se muestra el diario real sin modificarlo.
+  if (getGuestMode()) return memoryStore.get(key) ?? readRealRaw(key);
   try {
     return window.localStorage.getItem(key);
   } catch {
@@ -177,7 +191,7 @@ function normalizeCounters(raw) {
 
 function loadDiary() {
   try {
-    return normalizeDiary(JSON.parse(readRaw(DIARY_KEY) || "[]"));
+    return normalizeDiary(JSON.parse(readRaw(DIARY_STORAGE_ID) || "[]"));
   } catch {
     return [];
   }
@@ -185,7 +199,7 @@ function loadDiary() {
 
 function loadPlaylist() {
   try {
-    return normalizePlaylist(JSON.parse(readRaw(PLAYLIST_KEY) || "[]"));
+    return normalizePlaylist(JSON.parse(readRaw(PLAYLIST_STORAGE_ID) || "[]"));
   } catch {
     return [];
   }
@@ -193,24 +207,53 @@ function loadPlaylist() {
 
 function loadCounters() {
   try {
-    return normalizeCounters(JSON.parse(readRaw(COUNTERS_KEY) || "{}"));
+    return normalizeCounters(JSON.parse(readRaw(COUNTERS_STORAGE_ID) || "{}"));
   } catch {
     return { ...DEFAULT_COUNTERS };
   }
 }
 
+// Al entrar en invitado se muestra el estado real (solo lectura visual: las
+// escrituras van al espejo en memoria); al salir, ese espejo se descarta y
+// se recarga el estado real. El snapshot se reconstruye sin pasar por
+// handleStateDiff, así el cambio de modo no genera entradas ni fugas a
+// localStorage.
+function reloadNightStateFromStorage() {
+  try {
+    diaryEntries = normalizeDiary(JSON.parse(readRealRaw(DIARY_STORAGE_ID) || "[]"));
+  } catch {
+    diaryEntries = [];
+  }
+  try {
+    playlistItems = normalizePlaylist(JSON.parse(readRealRaw(PLAYLIST_STORAGE_ID) || "[]"));
+  } catch {
+    playlistItems = [];
+  }
+  try {
+    nightCounters = normalizeCounters(JSON.parse(readRealRaw(COUNTERS_STORAGE_ID) || "{}"));
+  } catch {
+    nightCounters = { ...DEFAULT_COUNTERS };
+  }
+  snapshot = buildSnapshot();
+}
+
+function handleGuestModeChange() {
+  memoryStore.clear();
+  reloadNightStateFromStorage();
+}
+
 function saveDiary(sync = true) {
-  writeRaw(DIARY_KEY, JSON.stringify(diaryEntries.slice(0, MAX_DIARY_ENTRIES)));
+  writeRaw(DIARY_STORAGE_ID, JSON.stringify(diaryEntries.slice(0, MAX_DIARY_ENTRIES)));
   if (sync) notifySync("diary");
 }
 
 function savePlaylist(sync = true) {
-  writeRaw(PLAYLIST_KEY, JSON.stringify(playlistItems.slice(0, MAX_PLAYLIST_ITEMS)));
+  writeRaw(PLAYLIST_STORAGE_ID, JSON.stringify(playlistItems.slice(0, MAX_PLAYLIST_ITEMS)));
   if (sync) notifySync("playlist");
 }
 
 function saveCounters(sync = true) {
-  writeRaw(COUNTERS_KEY, JSON.stringify(nightCounters));
+  writeRaw(COUNTERS_STORAGE_ID, JSON.stringify(nightCounters));
   if (sync) notifySync("counters");
 }
 
@@ -1012,20 +1055,8 @@ function handleStateDiff() {
   const next = buildSnapshot();
   let changed = false;
 
-  if (next.wishCount > snapshot.wishCount) {
-    changed = addDiaryEntry("deseo", `Nuevo deseo/propósito añadido (${next.wishCount} en total).`) || changed;
-  }
-  if (next.completedCount > snapshot.completedCount) {
-    changed = addDiaryEntry("deseo", "Propósito de 2027 marcado como cumplido.") || changed;
-  }
-  if (next.lastRadioKey && next.lastRadioKey !== snapshot.lastRadioKey) {
-    changed = addDiaryEntry("radio", `Escuchaste: ${next.lastRadioLabel}.`) || changed;
-  }
-  if (next.lastVideoKey && next.lastVideoKey !== snapshot.lastVideoKey) {
-    changed = addDiaryEntry("video", `Abriste el vídeo: ${next.lastVideoLabel}.`) || changed;
-  }
-  if (next.celebrated && !snapshot.celebrated) {
-    changed = addDiaryEntry("celebracion", "¡Llegó 2027! Celebración activada en DEL 27.") || changed;
+  for (const entry of collectDiaryEntries(snapshot, next)) {
+    changed = addDiaryEntry(entry.kind, entry.text) || changed;
   }
 
   snapshot = next;
@@ -1039,7 +1070,20 @@ function init() {
   buildMarkup(root);
   renderAll(root);
 
-  subscribeStateChanges(() => {
+  subscribeStateChanges((change) => {
+    if (change?.type === "guest-mode") {
+      handleGuestModeChange();
+      renderAll(root);
+      return;
+    }
+    if (!shouldRecordDiaryChange(change)) {
+      // Cambio originado en otra pestaña: su diario ya generó la entrada.
+      // Solo se refresca el snapshot para que el orden de llegada de ambos
+      // canales (estado y diario) no pueda duplicarla.
+      snapshot = buildSnapshot();
+      renderAll(root);
+      return;
+    }
     handleStateDiff();
     renderAll(root);
   });
@@ -1047,7 +1091,10 @@ function init() {
   if (channel) {
     channel.addEventListener("message", (event) => {
       const topic = event?.data?.topic;
-      if (topic === "diary") diaryEntries = loadDiary();
+      if (topic === "diary") {
+        diaryEntries = loadDiary();
+        snapshot = buildSnapshot();
+      }
       if (topic === "playlist") playlistItems = loadPlaylist();
       if (topic === "counters") nightCounters = loadCounters();
       renderAll(root);

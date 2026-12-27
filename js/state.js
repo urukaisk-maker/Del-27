@@ -31,6 +31,11 @@
  * exportación/importación tiene schemaVersion 5; las claves individuales no
  * almacenan un campo de versión y se validan/migran al leerlas.
  */
+import {
+  isImportSizeWithinLimit,
+  validateImportSchema
+} from "./utils.js";
+
 const FAVORITES_KEY = "del27-favorites";
 const LAST_STATION_KEY = "del27-last-station";
 const RADIO_HISTORY_KEY = "del27-radio-history";
@@ -47,7 +52,6 @@ const FAVORITE_KINDS = ["stations", "videos"];
 const MAX_FAVORITES = 200;
 const MAX_RECENT_STATIONS = 8;
 const MAX_WISHES = 100;
-const MAX_IMPORT_BYTES = 1024 * 1024;
 const DEFAULT_SETTINGS = {
   theme: "naranja-clasico",
   chimesEnabled: false,
@@ -1156,39 +1160,7 @@ export function broadcastRadioPlayback(station, playing) {
 }
 
 function normalizeUserData(value) {
-  if (!isRecord(value)) return null;
-  const commonKeys = [
-    "schemaVersion",
-    "exportedAt",
-    "favorites",
-    "lastStation",
-    "radioHistory",
-    "celebrated2027",
-    "settings",
-    "wishes"
-  ];
-  const versionTwoKeys = [...commonKeys, "stats", "lastArchiveVideo", "videoQueue"];
-  const versionThreeKeys = [...versionTwoKeys, "videoHistory"];
-  const versionFourKeys = [...versionThreeKeys, "milestones"];
-  const versionFiveKeys = [...versionFourKeys, "radioNotes"];
-  const keys = Object.keys(value);
-  const expectedKeys = value.schemaVersion === 1
-    ? commonKeys
-    : value.schemaVersion === 2
-      ? versionTwoKeys
-      : value.schemaVersion === 3
-        ? versionThreeKeys
-        : value.schemaVersion === 4
-          ? versionFourKeys
-          : versionFiveKeys;
-  if (
-    keys.length !== expectedKeys.length ||
-    expectedKeys.some((key) => !keys.includes(key)) ||
-    ![1, 2, 3, 4, 5].includes(value.schemaVersion) ||
-    typeof value.exportedAt !== "string" ||
-    !Number.isFinite(Date.parse(value.exportedAt)) ||
-    typeof value.celebrated2027 !== "boolean"
-  ) return null;
+  if (!validateImportSchema(value).ok) return null;
 
   const favorites = normalizeFavoriteStore(value.favorites);
   if (
@@ -1307,7 +1279,7 @@ export function importUserData(value) {
     reportStorageError("El archivo de datos no tiene un formato JSON válido.");
     return false;
   }
-  if (!serialized || new TextEncoder().encode(serialized).length > MAX_IMPORT_BYTES) {
+  if (!serialized || !isImportSizeWithinLimit(serialized)) {
     reportStorageError("El archivo supera el tamaño máximo de 1 MB.");
     return false;
   }

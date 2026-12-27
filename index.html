@@ -84,9 +84,15 @@
   <script type="module" src="./js/ui-nav.js"></script>
   </head>
   <body>
+    <noscript>
+      <div role="alert" style="position:fixed; inset:0; display:grid; place-items:center; padding:2rem; background:#070709; color:#f5f3f0; text-align:center; z-index:9999; font-family:system-ui, -apple-system, 'Segoe UI', sans-serif;">
+        <div style="max-width:34rem;">
+          <h1 style="color:#ffbe5c; margin:0 0 1rem;">DEL 27 necesita JavaScript</h1>
+          <p style="line-height:1.7; margin:0;">Activa JavaScript en tu navegador o prueba con un navegador compatible para usar la cuenta atrás, la radio y los vídeos.</p>
+        </div>
+      </div>
+    </noscript>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
-    <a class="skip-link" href="#navegacion">Saltar a la navegación</a>
-    <a class="skip-link" href="#radio">Saltar a la radio</a>
     <canvas class="fireworks" id="fireworks" aria-hidden="true"></canvas>
     <div class="app-shell">
       <header class="site-header">

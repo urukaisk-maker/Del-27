@@ -4,10 +4,11 @@
 
 ## Servir localmente
 
-Se necesita Python 3, que normalmente ya está disponible en los sistemas de desarrollo:
+Se necesita Python 3 para servir y Node 20+ para los tests. No hay nada que instalar: sin `package.json`, sin `node_modules/` y sin dependencias de desarrollo.
 
 ```bash
-python3 -m http.server 8000
+python3 -m http.server 8000     # servir la app
+node --test                     # tests de lógica pura con el runner nativo de Node
 ```
 
 Abre <http://localhost:8000/>. No abras `index.html` directamente con `file://`: los módulos ES y el service worker requieren HTTP o HTTPS.
@@ -16,7 +17,9 @@ Abre <http://localhost:8000/>. No abras `index.html` directamente con `file://`:
 
 - `index.html`: interfaz semántica y contenido en español.
 - `css/styles.css`: diseño adaptable, estados de foco y preferencias de accesibilidad.
-- `js/`: módulos JavaScript nativos; `state.js` centraliza el almacenamiento.
+- `js/`: módulos JavaScript nativos; `state.js` centraliza el almacenamiento y `utils.js` reúne las funciones puras (cuenta atrás, validadores, puerta del esquema de importación) probadas con `node --test`.
+- `tests/`: tests `.test.mjs` de lógica pura (`node --test`); se añaden solo para la lógica crítica: cuenta atrás, validadores, importación v5 y `yaCelebrado2027`. Lo que toca DOM, `localStorage` o red no va aquí: se prueba a mano en el navegador.
+- `.githooks/` y `scripts/install-hooks.sh`: hook local de Gitleaks versionado y su instalador.
 - `assets/`: iconos e imágenes locales.
 - `manifest.json`, `sw.js` y `offline.html`: instalación PWA y uso sin conexión.
 - `README.md`, `CHANGELOG.md` y documentos de este proyecto: guía, historial y políticas.
@@ -34,20 +37,28 @@ Abre <http://localhost:8000/>. No abras `index.html` directamente con `file://`:
 - Si cambias recursos de la aplicación, actualiza el nombre de caché en `sw.js` y la documentación relacionada.
 - Evita cambios ajenos al objetivo y explica en el pull request cómo probaste el comportamiento.
 
-## Validaciones locales opcionales
+## Validaciones locales y hook de seguridad
 
-El flujo de integración continua comprueba sintaxis JavaScript, JSON, XML, rutas locales, tamaño de archivos y secretos con Gitleaks. Si tienes [Gitleaks](https://github.com/gitleaks/gitleaks) instalado, puedes activar una comprobación opcional antes de cada commit creando `.git/hooks/pre-commit` con este contenido:
+Antes de cada commit ejecuta `node --test`. El flujo de integración continua comprueba además sintaxis JavaScript, JSON, XML, rutas locales, tamaño de archivos y secretos con Gitleaks.
 
-```sh
-#!/bin/sh
-if ! command -v gitleaks >/dev/null 2>&1; then
-  echo "Gitleaks no está instalado; se omite la comprobación local." >&2
-  exit 0
-fi
-gitleaks git --staged --redact
+### Hook local de seguridad (obligatorio en el flujo habitual)
+
+Tras el incidente del token filtrado, la comprobación local de secretos **no es opcional**: es la barrera que evita que se repita. El hook está versionado en `.githooks/pre-commit` y se activa por clon con:
+
+```bash
+./scripts/install-hooks.sh
 ```
 
-Después, dale permiso de ejecución con `chmod +x .git/hooks/pre-commit`. El hook es local y no se versiona ni añade dependencias a DEL 27.
+Eso hace `chmod +x` sobre el hook y `git config core.hooksPath .githooks`. En cada commit ejecuta `gitleaks protect --staged --redact --verbose`; si Gitleaks devuelve un código distinto de 0 (o no está instalado), el commit se aborta. Instala Gitleaks con `sudo pacman -S gitleaks` (Garuda/Arch) o desde las [releases oficiales](https://github.com/gitleaks/gitleaks/releases).
+
+Verifica que funciona:
+
+```bash
+echo "ghp_test123" > test.txt && git add test.txt && git commit -m "test"  # debe fallar
+git reset HEAD test.txt && rm test.txt
+```
+
+Si un falso positivo confirmado te bloquea, puedes saltar el hook solo en ese commit con `git commit --no-verify`, asumiendo que revisas manualmente lo que subes: úsalo únicamente si estás seguro de que no hay ningún secreto.
 
 Usa mensajes [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/): `feat:` para funciones, `fix:` para correcciones, `docs:` para documentación y `chore:` para mantenimiento. Ejemplos: `feat: añadir búsqueda por país` y `docs: explicar la publicación en Pages`.
 
@@ -55,7 +66,7 @@ Usa mensajes [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.
 
 1. Abre una issue para describir errores o propuestas grandes antes de cambiar la arquitectura.
 2. Mantén cada pull request acotado y actualiza `README.md` y `CHANGELOG.md` cuando corresponda.
-3. Prueba la página con el servidor local, comprueba las rutas relativas y revisa la consola del navegador.
+3. Ejecuta `node --test`, prueba la página con el servidor local, comprueba las rutas relativas y revisa la consola del navegador.
 4. No incluyas tokens, contraseñas, datos privados ni archivos generados que no sean necesarios.
 
 Consulta [SECURITY.md](./SECURITY.md) para reportar problemas de seguridad.

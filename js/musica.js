@@ -18,6 +18,8 @@ const RADIO_SERVERS = [
   "https://nl1.api.radio-browser.info",
   "https://at1.api.radio-browser.info"
 ];
+// Si un servidor no responde, se cancela su petición a los 5 s y se prueba el siguiente.
+const RADIO_REQUEST_TIMEOUT_MS = 5000;
 const GENRE_LABELS = {
   electronic: "Electrónica",
   synthwave: "Onda sintética",
@@ -368,7 +370,7 @@ async function requestStations(path, signal) {
     const timeoutController = new AbortController();
     const abortRequest = () => timeoutController.abort();
     signal.addEventListener("abort", abortRequest, { once: true });
-    const timeout = window.setTimeout(abortRequest, 7000);
+    const timeout = window.setTimeout(abortRequest, RADIO_REQUEST_TIMEOUT_MS);
     try {
       const response = await fetch(`${server}${path}`, {
         headers: { Accept: "application/json" },
@@ -385,7 +387,7 @@ async function requestStations(path, signal) {
         stationResultsCache.delete(stationResultsCache.keys().next().value);
       }
       return stations;
-    } catch (error) {
+    } catch {
       if (signal.aborted) throw new DOMException("Solicitud cancelada", "AbortError");
     } finally {
       window.clearTimeout(timeout);
