@@ -75,6 +75,16 @@ El botón **Pasar el móvil (modo invitado rápido)** abre un formulario limpio 
 | Carátula de respaldo para la radio | ![Carátula futurista de DEL 27 para la radio](./assets/radio-cover.png) |
 | Miniatura de respaldo para vídeos | ![Pantalla holográfica naranja de respaldo para vídeos](./assets/video-fallback.png) |
 
+## Kit de la Noche y revisión de interfaz (v22–v23)
+
+Desde el pie de la app se abre **🌙 Noche del 27** con cuatro pestañas:
+- **Diario**: registro local de vistas, uvas, deseos, temas y modos (dedupe 60 s, respeta Modo invitado).
+- **Álbum**: tarjetas SVG exportables de deseos y celebraciones.
+- **Playlist**: emisora/vídeo actual, sugerencias de Nochevieja y preparación sin autoplay.
+- **Resumen**: contadores locales (incluidos uvas, brindis y fuegos), compartir y descarga `.txt`.
+
+La revisión v23 añade el botón flotante **↑ Inicio**, cierra los modales pendientes al hacer scroll y refina márgenes, `safe-area-inset` y modos de pantalla grande sin romper la filosofía nativa ni la CSP.
+
 ## APIs y servicios gratuitos
 
 - **Radio Browser:** búsqueda de emisoras mediante sus servidores HTTPS `de1.api.radio-browser.info`, `nl1.api.radio-browser.info` y `at1.api.radio-browser.info`. Se priorizan emisoras en español y se muestran solo streams HTTPS activos.
@@ -147,6 +157,8 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - `js/musica.js`: búsqueda con espera y caché en memoria, reproducción, historial local e intentos limitados de reconexión.
 - `js/videos.js`: búsqueda en Internet Archive, miniaturas, filtros, paginación y validación de los reproductores.
 - `js/state.js`: almacenamiento centralizado y validado, modo invitado, sincronización entre pestañas, deseos, hitos, cola e historial y exportación/importación de datos.
+- `js/ui-nav.js`: botón Ir al inicio y cierre de modales pendientes.
+- `css/ui-nav.css`: pulido responsive y safe-area.
 - `sw.js`: caché `del-27-v20`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.

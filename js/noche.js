@@ -1055,4 +1055,65 @@ function init() {
   }
 }
 
+/* DEL 27 v23 · Contadores automáticos de uvas, brindis y fuegos */
+(function () {
+  "use strict";
+  var K = (typeof COUNTERS_KEY !== "undefined") ? COUNTERS_KEY : "del27-night-counters";
+  var ALIAS = {
+    uvas: ["uvas", "grapes", "uva", "grape"],
+    brindis: ["brindis", "toasts", "toast", "brindisCount"],
+    fuegos: ["fuegos", "fireworks", "firework", "fuegosArtificiales"]
+  };
+  function invitado() {
+    if (typeof getGuestMode === "function") return getGuestMode();
+    return document.documentElement.dataset.invitado === "1" || /(^|\s)guest(\s|$)/.test(document.body.className || "");
+  }
+  function leer() {
+    try {
+      var raw = localStorage.getItem(K);
+      var o = raw ? JSON.parse(raw) : {};
+      return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+    } catch (e) { return {}; }
+  }
+  function clave(o, grupo) {
+    var a = ALIAS[grupo] || [grupo];
+    for (var i = 0; i < a.length; i++) {
+      if (Object.prototype.hasOwnProperty.call(o, a[i])) return a[i];
+    }
+    return a[0];
+  }
+  function sumar(grupo) {
+    var o = leer(), k = clave(o, grupo);
+    o[k] = (Number(o[k]) || 0) + 1;
+    if (!invitado()) {
+      try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {}
+    }
+    document.dispatchEvent(new CustomEvent("del27:contador", { detail: { grupo: grupo, clave: k, valor: o[k] } }));
+    try {
+      if (window.BroadcastChannel) {
+        var c = new BroadcastChannel("del27-sync");
+        c.postMessage({ desde: "noche-contadores", clave: K });
+        c.close();
+      }
+    } catch (e) {}
+    if (typeof anotar === "function") anotar("contador", grupo + ": " + o[k]);
+  }
+  var ultimo = 0;
+  document.addEventListener("click", function (e) {
+    var t = e.target; if (!t || !t.closest) return;
+    var txt = ((t.textContent || "") + " " + (t.getAttribute("aria-label") || "") + " " + (t.getAttribute("title") || "")).trim();
+    var ahora = Date.now();
+    if (ahora - ultimo < 250) return;
+    if (t.closest("[data-uva], .uva, .grape, #grapes-dialog button") && /🍇|uva|grape/i.test(txt)) {
+      ultimo = ahora; sumar("uvas"); return;
+    }
+    if (/brindis|🥂|chin[\s-]?chin/i.test(txt) && !/simular/i.test(txt)) {
+      ultimo = ahora; sumar("brindis"); return;
+    }
+    if (/fuegos|🎆|lanzar/i.test(txt) && !/simular|pausar/i.test(txt)) {
+      ultimo = ahora; sumar("fuegos");
+    }
+  }, true);
+})();
+
 init();

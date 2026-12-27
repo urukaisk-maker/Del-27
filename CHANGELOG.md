@@ -2,6 +2,24 @@
 
 Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Las fechas corresponden a las publicaciones del proyecto.
 
+## [22.0.0] - 2026-12-27
+
+### Añadido
+- Kit de la Noche: diario local, álbum de recuerdos, playlist de la noche y resumen de estadísticas.
+- Registro automático de vistas, uvas, deseos, temas y Modo Fiesta con deduplicación de 60 s y respeto al Modo invitado.
+- Exportación de diario y álbum (.json), tarjetas SVG y resumen compartible / .txt.
+
+## [23.0.0] - 2026-12-27
+
+### Añadido
+- Botón flotante «↑ Inicio», oculto arriba del todo en Inicio y en Modo Fiesta, Sala de espera, Solo cuenta atrás, Solo audio, Attract y Celebración.
+- Cierre por scroll para `shortcuts-dialog` y el modal del Kit de la Noche, reutilizando `bindModalScrollDismiss()` de `js/app.js`.
+- `css/ui-nav.css` y `js/ui-nav.js`: `overflow-x: clip`, `safe-area-inset`, `overscroll-behavior: contain` y ajustes para móvil, tablet, PC y TV.
+- Contadores automáticos de uvas, brindis y fuegos conectados a `COUNTERS_KEY` del Kit de la Noche (caché `del-27-v23-cont`).
+
+### Corregido
+- Falso positivo de Gitleaks acotado en `.gitleaksignore` (`DIARY_KEY`).
+
 ## [Unreleased]
 
 ### Añadido

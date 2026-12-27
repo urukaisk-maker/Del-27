@@ -28,6 +28,20 @@
         sala de espera para TV y mejoras de PWA.
       ]]></description>
     </item>
+      <item>
+      <title>DEL 27 v23 · Botón Inicio, modales al scroll y contadores</title>
+      <link>https://del27.urukais.com/</link>
+      <guid isPermaLink="true">https://del27.urukais.com/#v23</guid>
+      <pubDate>Sun, 27 Dec 2026 13:10:00 +0100</pubDate>
+      <description>Revisión responsive, cierre de modales pendientes al hacer scroll y contadores automáticos de uvas, brindis y fuegos. Caché del-27-v23-cont.</description>
+    </item>
+    <item>
+      <title>DEL 27 v22 · Kit de la Noche</title>
+      <link>https://del27.urukais.com/</link>
+      <guid isPermaLink="true">https://del27.urukais.com/#v22</guid>
+      <pubDate>Sun, 27 Dec 2026 12:45:00 +0100</pubDate>
+      <description>Diario de la noche, álbum de recuerdos, playlist y resumen de estadísticas.</description>
+    </item>
   </channel>
 </rss>
 
