@@ -1,4 +1,4 @@
-const CACHE_NAME = "del-27-v22";
+const CACHE_NAME = "del-27-v23";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -11,11 +11,13 @@ const APP_SHELL = [
   "./.well-known/security.txt",
   "./humans.txt",
   "./css/styles.css",
+  "./css/ui-nav.css",
   "./js/state.js",
   "./js/app.js",
   "./js/musica.js",
   "./js/videos.js",
   "./js/noche.js",
+  "./js/ui-nav.js",
   "./assets/icon.svg",
   "./assets/favicon.ico",
   "./assets/hero-2027.svg",

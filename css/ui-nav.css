@@ -1,0 +1,14 @@
+/* DEL 27 v23 · Botón Inicio + pulido responsive */
+html, body { max-width:100%; overflow-x:clip; }
+.btn-ir-inicio{position:fixed;z-index:25;right:max(14px,env(safe-area-inset-right));bottom:calc(var(--dock-height,92px) + var(--nav-height,0px) + 14px + env(safe-area-inset-bottom));display:inline-flex;align-items:center;gap:.35rem;background:var(--orange,#ff6a00);color:var(--bg,#070709);border:2px solid var(--amber,#ff9a2f);border-radius:999px;padding:.62rem .9rem;font:800 .82rem/1 system-ui,sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.45);cursor:pointer}
+.btn-ir-inicio[hidden]{display:none!important}
+.btn-ir-inicio:hover{background:var(--amber,#ff9a2f)}
+.btn-ir-inicio:focus-visible{outline:3px solid var(--amber,#ff9a2f);outline-offset:3px}
+body.party-mode .btn-ir-inicio, body.waiting-room-mode .btn-ir-inicio, body.countdown-only-mode .btn-ir-inicio, body.audio-only-mode .btn-ir-inicio, body.attract-mode .btn-ir-inicio, body.new-year-celebration .btn-ir-inicio{display:none!important}
+dialog[open]{max-width:min(92vw,1100px);max-height:calc(100dvh - 24px);padding-bottom:max(1rem, env(safe-area-inset-bottom));overscroll-behavior:contain}
+@media (max-width:700px){.btn-ir-inicio{right:calc(10px + env(safe-area-inset-right));bottom:calc(var(--dock-height,116px) + var(--nav-height,60px) + 10px + env(safe-area-inset-bottom));padding:.58rem .78rem;font-size:.78rem} dialog[open]{max-height:calc(100dvh - 16px);padding-bottom:calc(16px + env(safe-area-inset-bottom))} .site-footer{padding-bottom:calc(20px + env(safe-area-inset-bottom))}}
+@media (max-width:380px){.btn-ir-inicio{right:8px;padding:.52rem .68rem;font-size:.74rem}}
+@media (prefers-reduced-motion:reduce){.btn-ir-inicio{box-shadow:none;transition:none}dialog[open]{animation:none!important;transition:none!important}}
+@media (prefers-reduced-transparency:reduce){.btn-ir-inicio{backdrop-filter:none}}
+@media (prefers-contrast:more){.btn-ir-inicio,dialog[open]{border:2px solid var(--amber,#ff9a2f)!important}}
+@media (forced-colors:active){.btn-ir-inicio,dialog[open]{border:2px solid CanvasText!important}}
