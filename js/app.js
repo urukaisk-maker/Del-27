@@ -446,7 +446,7 @@ document.addEventListener("pointermove", (event) => {
 document.addEventListener("focusin", (event) => {
   if (
     event.target instanceof Element &&
-    (event.target.closest(".audio-dock, .main-nav") || bottomChromeShouldStayVisible())
+    (event.target.closest(".audio-dock, .main-nav, .header-actions") || bottomChromeShouldStayVisible())
   ) showBottomChrome();
 });
 

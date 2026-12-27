@@ -60,6 +60,7 @@ Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de 
 - Kit de la Noche: al salir del Modo invitado ya no se filtran al almacenamiento real las entradas creadas como invitado; el diario se recarga desde el almacenamiento real y el snapshot interno se reconstruye sin generar entradas espurias.
 - Kit de la Noche: deduplicación del registro automático entre pestañas. Solo la pestaña que origina un cambio genera la entrada del diario y las demás refrescan su snapshot, así el orden de llegada de los canales de sincronización ya no puede duplicar entradas. La lógica de diff vive en `js/utils.js` (`collectDiaryEntries`, `shouldRecordDiaryChange`) con tests.
 - Modales en móvil: el cierre por scroll de `bindModalScrollDismiss` ahora también se activa cuando el gesto táctil empieza dentro del modal (en pantallas pequeñas apenas hay fondo tocable). Si el contenido aún puede desplazarse, el scroll interno continúa; al llegar al límite, el siguiente gesto vertical de 50 px cierra el modal. Caché del service worker a `del-27-v27-cont`.
+- Botón «Instalar App» en móvil: se oculta al bajar con el scroll usando el mismo mecanismo `bottom-chrome-hidden` que la navegación inferior (reaparece al subir, tocar la pantalla o enfocar un control de cabecera). Caché del service worker a `del-27-v28-cont`.
 
 ## [v17] - 2026-12-26
 
