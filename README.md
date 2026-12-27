@@ -178,7 +178,7 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - **CSP activa** en `index.html`, sin scripts en línea ni librerías de interfaz.
 - **Gitleaks** en CI y hook local versionado `.githooks/pre-commit` (activable con `./scripts/install-hooks.sh`; documentado en `CONTRIBUTING.md`). Los identificadores de almacenamiento del Kit de la Noche usan el sufijo `_STORAGE_ID` (sin `_KEY`) para no generar falsos positivos en `js/noche.js`.
 - **Workflows**: `Validaciones estáticas` (Gitleaks, `node --check`, JSON/XML/JSON-LD y rutas locales), `Lighthouse (informe)` y `pages build and deployment`.
-- **Service Worker**: `del-27-v26-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
+- **Service Worker**: `del-27-v27-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
 - **Dominio**: `CNAME` con `del27.urukais.com`, DNS OVH `CNAME del27 → urukaisk-maker.github.io.`, GitHub Pages desde `main / (root)` con **Enforce HTTPS**. `urukais.com` sigue siendo tu web principal y el enlace del pie.
 
 ## Estructura
@@ -195,7 +195,7 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - `js/noche.js`: diario, álbum, playlist y resumen de la noche (contadores nativos de uvas, brindis y fuegos).
 - `CNAME`: dominio `del27.urukais.com`.
 - `feed.xml`: RSS del proyecto.
-- `sw.js`: caché `del-27-v26-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `sw.js`: caché `del-27-v27-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
 - `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.

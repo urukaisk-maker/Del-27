@@ -106,6 +106,19 @@ export function bindModalScrollDismiss(dialog, dismiss) {
     return x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom;
   }
 
+  function dialogCanScrollFurther(deltaY) {
+    // Solo un diálogo con scroll propio (overflow auto/scroll) puede
+    // seguir desplazándose; en el resto, cualquier gesto vertical vale.
+    const overflowY = window.getComputedStyle(dialog).overflowY;
+    if (!["auto", "scroll", "overlay"].includes(overflowY)) return false;
+    // Dedo hacia arriba (deltaY < 0): el contenido bajaría aún más.
+    // Dedo hacia abajo: el contenido subiría aún más.
+    if (deltaY < 0) {
+      return dialog.scrollTop + dialog.clientHeight < dialog.scrollHeight - 1;
+    }
+    return deltaY > 0 && dialog.scrollTop > 0;
+  }
+
   function eventTargetsProtectedControl(event) {
     return event.composedPath().some((target) =>
       target instanceof Element &&
@@ -219,22 +232,34 @@ export function bindModalScrollDismiss(dialog, dismiss) {
     }
     const outside = isOutsideContent(touch.clientX, touch.clientY);
     if (!outside) noteModalInteraction(event);
-    touchStart = outside ? { x: touch.clientX, y: touch.clientY } : null;
+    touchStart = { x: touch.clientX, y: touch.clientY, outside };
   }, { capture: true, passive: true });
 
   window.addEventListener("touchmove", (event) => {
     if (!dialog.open || !touchStart) return;
     const touch = event.touches[0];
     if (!touch) return;
-    if (!isOutsideContent(touch.clientX, touch.clientY)) {
-      touchStart = null;
-      noteModalInteraction(event);
-      return;
-    }
-    if (Math.abs(touch.clientY - touchStart.y) >= 50) {
+    const deltaY = touch.clientY - touchStart.y;
+    const deltaX = touch.clientX - touchStart.x;
+    if (Math.abs(deltaY) < 50 || Math.abs(deltaY) <= Math.abs(deltaX)) return;
+
+    // Gesto sobre el fondo (escritorio/ventana ancha): comportamiento previo.
+    if (touchStart.outside && isOutsideContent(touch.clientX, touch.clientY)) {
       touchStart = null;
       scheduleBackdropDismiss();
+      return;
     }
+
+    // En móvil el modal ocupa casi toda la pantalla y apenas hay fondo
+    // tocable: el gesto de scroll empieza dentro. Si el contenido aún
+    // puede desplazarse en esa dirección, se deja scrollear y se reinicia
+    // el origen; al llegar al límite, el siguiente tramo de 50 px cierra.
+    if (dialogCanScrollFurther(deltaY)) {
+      touchStart = { x: touch.clientX, y: touch.clientY, outside: false };
+      return;
+    }
+    touchStart = null;
+    dismissOnce();
   }, { capture: true, passive: true });
 
   window.addEventListener("touchend", () => {
