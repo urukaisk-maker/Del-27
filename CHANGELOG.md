@@ -51,6 +51,12 @@ Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de 
 - Renderizado diferido de secciones secundarias, animaciones limitadas a 30 FPS en móvil o equipos con poca memoria (24 FPS en ahorro de batería) y a 60 FPS en escritorio.
 - Caché del service worker a `del-27-v21`.
 - Caché del service worker a `del-27-v24-cont` con `js/utils.js` precacheado junto al resto de módulos.
+- Caché del service worker a `del-27-v25-cont` por los cambios del Kit de la Noche.
+
+### Corregido
+
+- Kit de la Noche: al salir del Modo invitado ya no se filtran al almacenamiento real las entradas creadas como invitado; el diario se recarga desde el almacenamiento real y el snapshot interno se reconstruye sin generar entradas espurias.
+- Kit de la Noche: deduplicación del registro automático entre pestañas. Solo la pestaña que origina un cambio genera la entrada del diario y las demás refrescan su snapshot, así el orden de llegada de los canales de sincronización ya no puede duplicar entradas. La lógica de diff vive en `js/utils.js` (`collectDiaryEntries`, `shouldRecordDiaryChange`) con tests.
 
 ## [v17] - 2026-12-26
 

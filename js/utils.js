@@ -183,3 +183,56 @@ export function isImportSizeWithinLimit(serialized) {
   return typeof serialized === 'string' &&
     new TextEncoder().encode(serialized).length <= MAX_IMPORT_BYTES;
 }
+
+/**
+ * El diario de la Noche solo genera entradas en la pestaña que origina el
+ * cambio. Las demás pestañas reciben el cambio como `remote: true` (vía
+ * BroadcastChannel `del-27-sync`) y solo refrescan su snapshot; la entrada
+ * les llega ya escrita por el canal propio de la Noche. Sin este filtro, el
+ * orden de llegada entre ambos canales podía duplicar entradas.
+ */
+export function shouldRecordDiaryChange(change) {
+  return change?.remote !== true;
+}
+
+/**
+ * Entradas automáticas del diario al pasar de un snapshot de estado a otro.
+ * Función pura: devuelve [{ kind, text }] en el orden de registro habitual.
+ */
+export function collectDiaryEntries(previous, next) {
+  if (!previous || !next) return [];
+  const entries = [];
+
+  if (Number(next.wishCount) > Number(previous.wishCount)) {
+    entries.push({
+      kind: 'deseo',
+      text: `Nuevo deseo/propósito añadido (${next.wishCount} en total).`
+    });
+  }
+  if (Number(next.completedCount) > Number(previous.completedCount)) {
+    entries.push({
+      kind: 'deseo',
+      text: 'Propósito de 2027 marcado como cumplido.'
+    });
+  }
+  if (next.lastRadioKey && next.lastRadioKey !== previous.lastRadioKey) {
+    entries.push({
+      kind: 'radio',
+      text: `Escuchaste: ${next.lastRadioLabel}.`
+    });
+  }
+  if (next.lastVideoKey && next.lastVideoKey !== previous.lastVideoKey) {
+    entries.push({
+      kind: 'video',
+      text: `Abriste el vídeo: ${next.lastVideoLabel}.`
+    });
+  }
+  if (next.celebrated === true && previous.celebrated !== true) {
+    entries.push({
+      kind: 'celebracion',
+      text: '¡Llegó 2027! Celebración activada en DEL 27.'
+    });
+  }
+
+  return entries;
+}

@@ -83,10 +83,10 @@ El botón **Pasar el móvil (modo invitado rápido)** abre un formulario limpio 
 ## Kit de la Noche y revisión de interfaz (v22–v23)
 
 Desde el pie de la app se abre **🌙 Noche del 27** con cuatro pestañas:
-- **Diario**: registro local de vistas, uvas, deseos, temas y modos (dedupe 60 s, respeta Modo invitado).
+- **Diario**: registro local de escuchas de radio, vídeos abiertos, deseos, celebraciones y momentos (uvas, brindis y notas manuales). La pestaña que origina un cambio genera la entrada y las demás la reciben sincronizada, sin duplicados por cambio de estado. Respeta el Modo invitado: muestra el diario guardado sin modificarlo y lo creado como invitado no se guarda.
 - **Álbum**: tarjetas SVG exportables de deseos y celebraciones.
 - **Playlist**: emisora/vídeo actual, sugerencias de Nochevieja y preparación sin autoplay.
-- **Resumen**: contadores locales (incluidos uvas, brindis y fuegos), compartir y descarga `.txt`.
+- **Resumen**: contadores locales (uvas, brindis y fuegos) y descarga del resumen en PNG.
 
 La revisión v23 añade el botón flotante **↑ Inicio**, cierra los modales pendientes al hacer scroll y refina márgenes, `safe-area-inset` y modos de pantalla grande sin romper la filosofía nativa ni la CSP.
 
@@ -123,7 +123,7 @@ Las respuestas externas y el contenido introducido se incorporan al DOM como tex
 
 La navegación admite `#/inicio`, `#/musica`, `#/videos`, `#/deseos`, `#/tv`, `#/cuenta-atras`, `#/radio/<uuid>` y `#/video/<id>`. Los enlaces copiados de vídeo incluyen un prefijo de proveedor para distinguir YouTube (`yt~`) de Internet Archive (`ia~`). Al abrir un enlace de radio se consulta la emisora y se deja preparada para que la reproducción requiera una acción expresa.
 
-El modo invitado mantiene temporalmente los cambios en memoria y evita escribirlos en `localStorage` durante la sesión. Al salir, los cambios temporales se descartan. El panel permite exportar e importar el esquema JSON v5 de DEL 27; las importaciones se validan y están limitadas a 1 MB. Se guardan localmente, entre otros datos, los favoritos, los deseos estructurados, los hitos personales, los ajustes de celebración, la última emisora, sus notas, la cola de vídeos y un historial de hasta diez vídeos vistos. Las pestañas abiertas sincronizan los cambios compatibles mediante `BroadcastChannel`. El estado temporal del modo invitado no se guarda.
+El modo invitado mantiene temporalmente los cambios en memoria y evita escribirlos en `localStorage` durante la sesión. Al salir, los cambios temporales se descartan; el Kit de la Noche se comporta igual (muestra su diario guardado sin modificarlo y descarta lo creado como invitado). El panel permite exportar e importar el esquema JSON v5 de DEL 27; las importaciones se validan y están limitadas a 1 MB. El diario, la playlist y los contadores de la Noche no forman parte del JSON v5: se guardan en claves propias (`del27-night-*`) y el diario ofrece su propia exportación JSON. Se guardan localmente, entre otros datos, los favoritos, los deseos estructurados, los hitos personales, los ajustes de celebración, la última emisora, sus notas, la cola de vídeos y un historial de hasta diez vídeos vistos. Las pestañas abiertas sincronizan los cambios compatibles mediante `BroadcastChannel`. El estado temporal del modo invitado no se guarda.
 
 Al recibir un enlace mediante la función Compartir del sistema, DEL 27 busca enlaces de vídeo admitidos en el contenido compartido, abre el reproductor dentro de Vídeos y elimina los parámetros recibidos de la barra de direcciones.
 
@@ -178,7 +178,7 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - **CSP activa** en `index.html`, sin scripts en línea ni librerías de interfaz.
 - **Gitleaks** en CI y hook local versionado `.githooks/pre-commit` (activable con `./scripts/install-hooks.sh`; documentado en `CONTRIBUTING.md`). `.gitleaksignore` acota un único falso positivo (la clave local de `localStorage` para el diario en `js/noche.js`), sin desactivar reglas.
 - **Workflows**: `Validaciones estáticas` (Gitleaks, `node --check`, JSON/XML/JSON-LD y rutas locales), `Lighthouse (informe)` y `pages build and deployment`.
-- **Service Worker**: `del-27-v24-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
+- **Service Worker**: `del-27-v25-cont`, Navigation Preload, cache-first para recursos locales, stale-while-revalidate para APIs JSON, network-only para streams de radio y reproductores, `offline.html` y aviso «Nueva versión disponible → Recargar».
 - **Dominio**: `CNAME` con `del27.urukais.com`, DNS OVH `CNAME del27 → urukaisk-maker.github.io.`, GitHub Pages desde `main / (root)` con **Enforce HTTPS**. `urukais.com` sigue siendo tu web principal y el enlace del pie.
 
 ## Estructura
@@ -195,7 +195,7 @@ La raíz también contiene `robots.txt` y `sitemap.xml` para los buscadores, `fe
 - `js/noche.js`: diario, álbum, playlist y resumen de la noche (contadores nativos de uvas, brindis y fuegos).
 - `CNAME`: dominio `del27.urukais.com`.
 - `feed.xml`: RSS del proyecto.
-- `sw.js`: caché `del-27-v24-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
+- `sw.js`: caché `del-27-v25-cont`, Navigation Preload para navegaciones, estrategias de red, página de contingencia y activación controlada de actualizaciones.
 - `offline.html`: página local en español para los casos en que falle una navegación sin conexión.
 - `robots.txt`, `sitemap.xml`, `.well-known/security.txt` y `humans.txt`: directivas de indexación, mapa del sitio, política de seguridad y autoría/stack.
 - `LICENSE`, `CONTRIBUTING.md` y `SECURITY.md`: licencia, guía de contribución y proceso de reporte responsable.
