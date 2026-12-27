@@ -1,4 +1,4 @@
-const CACHE_NAME = "del-27-v20";
+const CACHE_NAME = "del-27-v21";
 const APP_SHELL = [
   "./",
   "./index.html",

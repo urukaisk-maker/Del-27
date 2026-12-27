@@ -606,6 +606,8 @@ function activateTab(tab, moveFocus = false, writeHash = true) {
     const selected = currentTab === tab;
     currentTab.classList.toggle("is-active", selected);
     currentTab.setAttribute("aria-selected", String(selected));
+    if (selected) currentTab.setAttribute("aria-current", "page");
+    else currentTab.removeAttribute("aria-current");
     currentTab.tabIndex = selected ? 0 : -1;
   }
   for (const panel of panels) {
@@ -652,6 +654,14 @@ for (const link of document.querySelectorAll("[data-tab-link]")) {
     if (tab) activateTab(tab);
   });
 }
+
+document.querySelector('.skip-link[href="#radio"]').addEventListener("click", (event) => {
+  event.preventDefault();
+  const radioTab = tabs.find((tab) => tab.dataset.tab === "musica");
+  if (!radioTab) return;
+  activateTab(radioTab);
+  document.getElementById("radio").focus();
+});
 
 const requestedSection = new URLSearchParams(window.location.search).get("seccion");
 const requestedTab = tabs.find((tab) => tab.dataset.tab === requestedSection);
@@ -1163,16 +1173,21 @@ let animationFrameTimeout = 0;
 let lastFrame = 0;
 
 function getVisualProfile() {
-  const memory = Number(navigator.deviceMemory) || 4;
+  const reportedMemory = Number(navigator.deviceMemory);
+  const memory = reportedMemory || 4;
+  const lowMemory = reportedMemory > 0 && reportedMemory <= 4;
   const cores = Number(navigator.hardwareConcurrency) || 4;
   const narrowScreen = window.innerWidth < 640;
+  const mobileDevice = navigator.userAgentData?.mobile === true ||
+    window.matchMedia("(pointer: coarse)").matches ||
+    narrowScreen;
   let scale = narrowScreen ? 0.75 : 1;
   if (memory <= 2) scale *= 0.55;
   else if (memory <= 4) scale *= 0.8;
   if (cores <= 2) scale *= 0.65;
   if (lowBatteryMode) scale *= 0.55;
   return {
-    fps: lowBatteryMode || scale < 0.5 ? 24 : narrowScreen ? 36 : 60,
+    fps: lowBatteryMode ? 24 : mobileDevice || lowMemory ? 30 : 60,
     maxParticles: Math.max(96, Math.floor(600 * scale)),
     burstLimit: Math.max(1, Math.min(6, Math.round(6 * scale))),
     sparks: Math.max(12, Math.floor(44 * scale)),
@@ -1822,6 +1837,16 @@ function bindDialogFocusTrap(dialog) {
   });
 }
 
+const shortcutsDialog = document.getElementById("shortcuts-dialog");
+const shortcutsClose = document.getElementById("shortcuts-close");
+let shortcutsReturnFocus = null;
+bindDialogFocusTrap(shortcutsDialog);
+shortcutsClose.addEventListener("click", () => shortcutsDialog.close());
+shortcutsDialog.addEventListener("close", () => {
+  if (shortcutsReturnFocus?.isConnected) shortcutsReturnFocus.focus();
+  shortcutsReturnFocus = null;
+});
+
 const dialogCloseTimers = new WeakMap();
 
 function openAnimatedDialog(dialog) {
@@ -2226,7 +2251,10 @@ document.addEventListener("keydown", (event) => {
   handlePartyInteraction();
   const typing = isTextEntryTarget(event.target);
   if (event.key === "Escape") {
-    if (settingsDialog.open) {
+    if (shortcutsDialog.open) {
+      event.preventDefault();
+      shortcutsDialog.close();
+    } else if (settingsDialog.open) {
       event.preventDefault();
       document.getElementById("settings-close").click();
     } else if (videoDialog.open) {
@@ -2254,8 +2282,15 @@ document.addEventListener("keydown", (event) => {
     }
     return;
   }
-  if (videoDialog.open || settingsDialog.open || grapesDialog.open || preuvasDialog.open) return;
+  if (shortcutsDialog.open || videoDialog.open || settingsDialog.open || grapesDialog.open || preuvasDialog.open) return;
   if (typing) return;
+  if (event.key === "?") {
+    event.preventDefault();
+    shortcutsReturnFocus = document.activeElement;
+    shortcutsDialog.showModal();
+    shortcutsClose.focus();
+    return;
+  }
   leaveAttractMode();
 
   if (event.key.toLowerCase() === "c") {

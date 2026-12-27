@@ -2,6 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; media-src https: blob:; img-src 'self' data: blob: https:; frame-src https://archive.org https://www.youtube-nocookie.com; connect-src 'self' https:; style-src 'self' 'unsafe-inline'; script-src 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ff6a00" media="(prefers-color-scheme: light)">
     <meta name="theme-color" content="#070709" media="(prefers-color-scheme: dark)">
@@ -81,6 +82,8 @@
   </head>
   <body>
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
+    <a class="skip-link" href="#navegacion">Saltar a la navegación</a>
+    <a class="skip-link" href="#radio">Saltar a la radio</a>
     <canvas class="fireworks" id="fireworks" aria-hidden="true"></canvas>
     <div class="app-shell">
       <header class="site-header">
@@ -115,14 +118,14 @@
       <p class="mode-status" id="mode-status" role="status" aria-live="polite" hidden></p>
       <p class="connection-save-status" id="connection-save-status" role="status" aria-live="polite" hidden>Conexión lenta: modo ahorro</p>
 
-      <nav class="main-nav" aria-label="Secciones principales" aria-orientation="horizontal" role="tablist">
-        <button class="nav-tab is-active" id="tab-inicio" type="button" role="tab" aria-selected="true" aria-controls="panel-inicio" tabindex="0" data-tab="inicio">Inicio</button>
+      <nav class="main-nav" id="navegacion" tabindex="-1" aria-label="Secciones principales" aria-orientation="horizontal" role="tablist">
+        <button class="nav-tab is-active" id="tab-inicio" type="button" role="tab" aria-selected="true" aria-current="page" aria-controls="panel-inicio" tabindex="0" data-tab="inicio">Inicio</button>
         <button class="nav-tab" id="tab-musica" type="button" role="tab" aria-selected="false" aria-controls="panel-musica" tabindex="-1" data-tab="musica">Música</button>
         <button class="nav-tab" id="tab-videos" type="button" role="tab" aria-selected="false" aria-controls="panel-videos" tabindex="-1" data-tab="videos">Vídeos</button>
         <button class="nav-tab" id="tab-deseos" type="button" role="tab" aria-selected="false" aria-controls="panel-deseos" tabindex="-1" data-tab="deseos">Deseos</button>
       </nav>
 
-      <main id="contenido">
+      <main id="contenido" tabindex="-1">
         <section class="tab-panel is-active" id="panel-inicio" role="tabpanel" aria-labelledby="tab-inicio" tabindex="0" data-panel="inicio">
           <div class="hero">
             <p class="eyebrow"><span class="live-dot"></span> EL FUTURO EMPIEZA EN</p>
@@ -227,7 +230,7 @@
             <h1>Música<span>.</span></h1>
             <p class="hero-copy">Encuentra una emisora para acompañar el comienzo del nuevo año.</p>
           </div>
-          <div class="content-card music-card radio-card">
+          <div class="content-card music-card radio-card" id="radio" tabindex="-1">
             <form class="station-search" id="station-search-form" role="search">
               <label class="visually-hidden" for="station-search">Buscar emisoras por nombre o país</label>
               <input id="station-search" type="search" name="q" maxlength="100" placeholder="Nombre de emisora o país" autocomplete="off">
@@ -479,6 +482,26 @@
       </main>
 
       <button class="countdown-only-exit" id="countdown-only-exit" type="button">Salir de solo cuenta atrás</button>
+
+      <dialog class="content-card shortcuts-dialog" id="shortcuts-dialog" aria-labelledby="shortcuts-title" aria-describedby="shortcuts-description">
+        <div class="settings-heading">
+          <div>
+            <p class="eyebrow">NAVEGACIÓN CON TECLADO</p>
+            <h2 id="shortcuts-title">Atajos de teclado</h2>
+          </div>
+          <button class="button video-action" id="shortcuts-close" type="button">Cerrar</button>
+        </div>
+        <p id="shortcuts-description">Pulsa Escape para cerrar este cuadro de diálogo. Los atajos no se activan al escribir en campos de texto.</p>
+        <ul class="shortcuts-list">
+          <li><kbd>1</kbd>–<kbd>4</kbd>: cambiar de pestaña</li>
+          <li><kbd>M</kbd> / <kbd>V</kbd>: abrir Música / Vídeos</li>
+          <li><kbd>C</kbd>: activar o salir de solo cuenta atrás</li>
+          <li><kbd>F</kbd>: lanzar fuegos artificiales</li>
+          <li><kbd>Espacio</kbd>: reproducir o pausar la radio</li>
+          <li><kbd>Escape</kbd>: cerrar un cuadro de diálogo o salir de un modo especial</li>
+          <li><kbd>?</kbd>: mostrar estos atajos</li>
+        </ul>
+      </dialog>
 
       <dialog class="content-card settings-dialog" id="settings-dialog" aria-labelledby="settings-title" aria-describedby="privacy-summary">
         <div class="settings-heading">

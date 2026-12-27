@@ -14,6 +14,7 @@ Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de 
 - Selectores nativos de archivos para exportar/importar JSON con alternativas compatibles, botones para pegar enlaces y detección de inactividad opcional.
 - Flujo de integración continua con Gitleaks, comprobaciones de sintaxis, JSON/XML y rutas locales, y reporte de tamaños; Dependabot para GitHub Actions.
 - Instrucciones opcionales de pre-commit con Gitleaks y uso de Conventional Commits.
+- Política CSP para limitar los recursos del documento y flujo de Lighthouse no bloqueante con informes como artefactos de CI.
 
 ### Seguridad
 
@@ -24,7 +25,9 @@ Este archivo recoge los cambios relevantes de DEL 27 siguiendo la estructura de 
 
 - El trabajador de servicio activa Navigation Preload cuando está disponible y usa la respuesta precargada para navegaciones, con alternativa local sin conexión.
 - Las miniaturas remotas se omiten también en conexiones lentas; el estado de ahorro se informa en español.
-- Caché del service worker a `del-27-v19`.
+- Saltos rápidos al contenido, la navegación y la radio; pestaña activa anunciada con `aria-current` y cuadro de diálogo de atajos de teclado accesible.
+- Renderizado diferido de secciones secundarias, animaciones limitadas a 30 FPS en móvil o equipos con poca memoria (24 FPS en ahorro de batería) y a 60 FPS en escritorio.
+- Caché del service worker a `del-27-v21`.
 
 ## [v17] - 2026-12-26
 

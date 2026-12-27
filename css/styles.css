@@ -48,6 +48,8 @@ html { scroll-behavior: smooth; }
   font-weight: 800;
   transform: translateY(-160%);
 }
+.skip-link:nth-of-type(2) { top: 56px; }
+.skip-link:nth-of-type(3) { top: 102px; }
 .skip-link:focus { transform: translateY(0); }
 
 body {
@@ -184,9 +186,18 @@ button, a, label[for] { -webkit-tap-highlight-color: transparent; }
 }
 .nav-tab:hover { color: var(--text); }
 .nav-tab.is-active { border-color: rgba(255, 106, 0, 0.35); background: rgba(255, 106, 0, 0.1); color: var(--amber); }
-
+.shortcuts-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: clamp(18px, 4vw, 28px); border: 1px solid rgba(255, 106, 0, 0.45); background: #101014; color: var(--text); }
+.shortcuts-dialog::backdrop { background: rgba(3, 3, 5, 0.82); backdrop-filter: blur(6px); }
+.shortcuts-dialog > p { color: var(--muted); line-height: 1.6; }
+.shortcuts-list { display: grid; gap: 12px; margin: 18px 0 0; padding: 0; list-style: none; }
+.shortcuts-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shortcuts-list kbd { padding: 3px 7px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-raised); color: var(--amber); font-family: var(--mono); font-size: 0.78rem; }
 .tab-panel { padding-block: 40px 72px; content-visibility: auto; contain-intrinsic-size: auto 760px; animation: enter 360ms ease both; }
 .tab-panel[hidden] { display: none; }
+.world-clock-section, .milestone-card, .anniversary-card, .video-library-card, .youtube-card, .wishes-pro-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
 @keyframes enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
 .hero {
@@ -949,7 +960,7 @@ body.bottom-chrome-hidden .toast-region {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .audio-dock, .main-nav, .video-player-panel::backdrop, .settings-dialog::backdrop, .tradition-dialog::backdrop {
+  .audio-dock, .main-nav, .shortcuts-dialog::backdrop, .video-player-panel::backdrop, .settings-dialog::backdrop, .tradition-dialog::backdrop {
     backdrop-filter: none;
   }
   .audio-dock, .main-nav { background: #101014; }
